@@ -12,9 +12,8 @@
       "include-v-in-tag": true,
       "extra-files": [
         {
-          "type": "yaml",
-          "path": "pipe.yml",
-          "jsonpath": "$.image"
+          "type": "generic",
+          "path": "pipe.yml"
         }
       ]
     }
