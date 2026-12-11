@@ -36,6 +36,8 @@ _REPO = "my-repo"
 _PR_ID = "42"
 _TOKEN = "my-bitbucket-token-XYZ"  # noqa: S105 -- test fixture value, not a real credential
 _DIFF = "+++ added\n--- removed\n"
+_RELEASE = "my-release"
+_CLUSTER = "my-cluster"
 
 
 def _make_urlopen_response(status: int, body: str) -> MagicMock:
@@ -104,6 +106,8 @@ def test_post_when_no_existing_comment() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     # Two calls: GET then POST
@@ -132,6 +136,8 @@ def test_put_when_marker_comment_found() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     assert urlopen_mock.call_count == 2
@@ -161,6 +167,8 @@ def test_put_body_contains_new_diff() -> None:
             pr_id=_PR_ID,
             diff_text=new_diff,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     put_req = urlopen_mock.call_args_list[1][0][0]
@@ -194,6 +202,8 @@ def test_401_get_token_is_scrubbed_from_warn_log() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     assert result is None  # must return, not raise
@@ -227,6 +237,8 @@ def test_401_get_authorization_header_stripped_from_warn_log() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token="some-token",
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     warn_entries = [c for c in captured if c["log_level"] == "warning"]
@@ -257,6 +269,8 @@ def test_500_on_post_emits_warn_and_returns() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     assert result is None
@@ -286,6 +300,8 @@ def test_urlopen_urleerror_emits_warn_and_returns() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     assert result is None
@@ -313,6 +329,8 @@ def test_malformed_json_in_get_response_emits_warn_and_returns() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     assert result is None
@@ -386,6 +404,8 @@ def test_post_when_existing_comment_has_no_marker() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     assert urlopen_mock.call_count == 2
@@ -410,6 +430,8 @@ def test_post_body_contains_marker() -> None:
             pr_id=_PR_ID,
             diff_text=_DIFF,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     post_req = urlopen_mock.call_args_list[1][0][0]
@@ -417,6 +439,28 @@ def test_post_body_contains_marker() -> None:
     raw: str = body["content"]["raw"]
     assert raw.startswith(MARKER), f"MARKER must be on line 1 of body; got: {raw[:80]!r}"
     assert _DIFF in raw
+
+
+@pytest.mark.unit
+def test_post_body_header_names_release_and_cluster() -> None:
+    """The comment header carries the real release and cluster names."""
+    get_resp = _make_urlopen_response(200, _empty_comments_response())
+    post_resp = _make_urlopen_response(201, _created_response())
+
+    with patch("urllib.request.urlopen", side_effect=[get_resp, post_resp]) as urlopen_mock:
+        post_diff_comment(
+            workspace=_WORKSPACE,
+            repo_slug=_REPO,
+            pr_id=_PR_ID,
+            diff_text=_DIFF,
+            token=_TOKEN,
+            release="web",
+            cluster="prod-eu",
+        )
+
+    post_req = urlopen_mock.call_args_list[1][0][0]
+    raw: str = json.loads(post_req.data.decode("utf-8"))["content"]["raw"]
+    assert raw.splitlines()[1] == "## helm diff for `web` on `prod-eu`"
 
 
 # ---------------------------------------------------------------------------
@@ -437,6 +481,8 @@ def test_post_body_contains_diff_text() -> None:
             pr_id=_PR_ID,
             diff_text=diff,
             token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
         )
 
     post_req = urlopen_mock.call_args_list[1][0][0]

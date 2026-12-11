@@ -282,7 +282,7 @@ def test_pull_oci_argv_without_version(snapshot: object) -> None:
 
 @pytest.mark.unit
 def test_build_diff_argv_minimal_returns_stable_prefix() -> None:
-    """Minimal call: no values files, no set_args — 9-element stable prefix."""
+    """Minimal call: no values files, no set_args — 10-element stable prefix."""
     argv = _client()._build_diff_argv(
         release="my-release",
         chart_path=pathlib.Path("/path/to/chart"),
@@ -300,8 +300,9 @@ def test_build_diff_argv_minimal_returns_stable_prefix() -> None:
         "ns",
         "--kubeconfig",
         "/tmp/test-kubeconfig.yaml",
+        "--allow-unreleased",
     ]
-    assert len(argv) == 9
+    assert len(argv) == 10
 
 
 @pytest.mark.unit
@@ -473,3 +474,61 @@ def test_build_argv_safe_upgrade_does_not_duplicate_when_already_in_set_args() -
         safe_upgrade=True,
     )
     assert argv.count("--wait") == 1
+
+
+# ---------------------------------------------------------------------------
+# WAIT / CREATE_NAMESPACE reach helm upgrade
+# ---------------------------------------------------------------------------
+
+
+def _upgrade_argv(**kwargs: bool) -> list[str]:
+    return _client()._build_argv(
+        release="rel",
+        chart_path=pathlib.Path("/charts/c"),
+        namespace="ns",
+        values_files=[],
+        set_args=[],
+        history_max=None,
+        timeout="600s",
+        **kwargs,
+    )
+
+
+@pytest.mark.unit
+def test_upgrade_argv_default_has_no_wait_or_create_namespace() -> None:
+    argv = _upgrade_argv()
+    assert "--wait" not in argv
+    assert "--create-namespace" not in argv
+
+
+@pytest.mark.unit
+def test_upgrade_argv_wait_emits_wait() -> None:
+    assert _upgrade_argv(wait=True).count("--wait") == 1
+
+
+@pytest.mark.unit
+def test_upgrade_argv_create_namespace_emits_flag() -> None:
+    argv = _upgrade_argv(create_namespace=True)
+    assert argv.count("--create-namespace") == 1
+    assert "--wait" not in argv
+
+
+@pytest.mark.unit
+def test_upgrade_argv_wait_with_safe_upgrade_emits_wait_once() -> None:
+    argv = _upgrade_argv(wait=True, safe_upgrade=True)
+    assert argv.count("--wait") == 1
+    assert "--rollback-on-failure" in argv
+
+
+@pytest.mark.unit
+def test_diff_argv_never_gets_wait_or_create_namespace() -> None:
+    """helm-diff's upgrade command defines neither flag, so the diff argv omits them."""
+    argv = _client()._build_diff_argv(
+        release="rel",
+        chart_path=pathlib.Path("/charts/c"),
+        namespace="ns",
+        values_files=[],
+        set_args=[],
+    )
+    assert "--wait" not in argv
+    assert "--create-namespace" not in argv

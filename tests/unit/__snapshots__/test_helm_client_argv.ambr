@@ -10,6 +10,7 @@
     'default',
     '--kubeconfig',
     '/tmp/test-kubeconfig.yaml',
+    '--allow-unreleased',
     '--set-json',
     'bitbucket.bitbucket_step_triggerer_uuid="{deadbeef-cafe-1234}"',
   ])

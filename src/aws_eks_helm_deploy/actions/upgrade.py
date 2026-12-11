@@ -208,8 +208,9 @@ class UpgradeAction:
     def run(self, pipe: PipeIO) -> int:
         """Execute the upgrade chain. Returns 0 on success, exc.exit_code on PipeError.
 
-        Only OSError is caught here (wrapped as KubeconfigError). All other typed
-        PipeErrors propagate to cli.py's except PipeError handler.
+        An OSError raised while writing or cleaning up the kubeconfig is wrapped as
+        KubeconfigError (an OSError from launching helm is raised by HelmClient as
+        HelmExecutionError). All other typed PipeErrors propagate to cli.py.
         """
         s = self._settings
 
@@ -266,6 +267,8 @@ class UpgradeAction:
                     timeout=s.timeout,
                     safe_upgrade=s.safe_upgrade,
                     set_json_args=bitbucket_set_json,
+                    wait=s.wait,
+                    create_namespace=s.create_namespace,
                 )
                 cluster_name = s.cluster_name
             else:
@@ -282,6 +285,8 @@ class UpgradeAction:
                             timeout=s.timeout,
                             safe_upgrade=s.safe_upgrade,
                             set_json_args=bitbucket_set_json,
+                            wait=s.wait,
+                            create_namespace=s.create_namespace,
                         )
                 except OSError as exc:
                     raise KubeconfigError(f"Failed to write kubeconfig: {exc}") from exc

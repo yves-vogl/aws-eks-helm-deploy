@@ -346,6 +346,49 @@ def test_run_wraps_oserror_as_kubeconfig_error(mocker: MockerFixture) -> None:
 
 
 @pytest.mark.unit
+def test_run_maps_helm_launch_oserror_to_helm_execution_error(mocker: MockerFixture) -> None:
+    """OSError from starting helm is a HelmExecutionError (exit 5), not a KubeconfigError."""
+    from aws_eks_helm_deploy.errors import HelmExecutionError
+    from aws_eks_helm_deploy.helm.client import HelmClient
+
+    _patch_all_happy(mocker)
+    mocker.patch("aws_eks_helm_deploy.actions.upgrade.HelmClient", HelmClient)
+    mocker.patch(
+        "aws_eks_helm_deploy.helm.client.subprocess.run",
+        side_effect=FileNotFoundError(2, "No such file", "helm"),
+    )
+
+    with pytest.raises(HelmExecutionError) as exc_info:
+        UpgradeAction(_make_settings()).run(mocker.MagicMock())
+
+    assert exc_info.value.exit_code == 5
+
+
+@pytest.mark.unit
+def test_upgrade_action_forwards_wait_and_create_namespace(mocker: MockerFixture) -> None:
+    """WAIT and CREATE_NAMESPACE reach HelmClient.upgrade_install."""
+    mocks = _patch_all_happy(mocker)
+    settings = _make_settings(wait=True, create_namespace=True)
+
+    UpgradeAction(settings).run(mocker.MagicMock())
+
+    kwargs = mocks["helm_client_cls"].return_value.upgrade_install.call_args.kwargs
+    assert kwargs["wait"] is True
+    assert kwargs["create_namespace"] is True
+
+
+@pytest.mark.unit
+def test_upgrade_action_wait_and_create_namespace_default_false(mocker: MockerFixture) -> None:
+    mocks = _patch_all_happy(mocker)
+
+    UpgradeAction(_make_settings()).run(mocker.MagicMock())
+
+    kwargs = mocks["helm_client_cls"].return_value.upgrade_install.call_args.kwargs
+    assert kwargs["wait"] is False
+    assert kwargs["create_namespace"] is False
+
+
+@pytest.mark.unit
 def test_run_propagates_helm_execution_error(mocker: MockerFixture) -> None:
     """HelmExecutionError from upgrade_install() propagates through run()."""
     mocks = _patch_all_happy(mocker)

@@ -198,6 +198,41 @@ class HelmClient:
         self._kubeconfig_path = kubeconfig_path
         self._redactor = redactor
 
+    def _run_helm(
+        self, argv: list[str], timeout_seconds: int, subcommand: str
+    ) -> subprocess.CompletedProcess[str]:
+        """Run a helm argv and map launch failures to typed errors.
+
+        Raises:
+            HelmTimeoutError: the process exceeded ``timeout_seconds``.
+            HelmExecutionError: the process could not be started (``OSError``,
+                e.g. the helm binary is missing or not executable).
+        """
+        try:
+            return subprocess.run(  # noqa: S603
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+                check=False,
+                env=os.environ.copy(),
+            )
+        except subprocess.TimeoutExpired as exc:
+            partial_stderr = ""
+            if exc.stderr is not None:
+                raw: str = (
+                    exc.stderr
+                    if isinstance(exc.stderr, str)
+                    else exc.stderr.decode("utf-8", errors="replace")
+                )
+                partial_stderr = self._redactor(raw)[-1024:]
+            msg = f"helm {subcommand} timed out after {exc.timeout}s"
+            if partial_stderr:
+                msg += f"; last stderr: {partial_stderr}"
+            raise HelmTimeoutError(msg) from exc
+        except OSError as exc:
+            raise HelmExecutionError(f"failed to start helm {subcommand}: {exc}") from exc
+
     def _build_argv(
         self,
         release: str,
@@ -210,6 +245,8 @@ class HelmClient:
         *,
         safe_upgrade: bool = False,
         set_json_args: list[str] | None = None,
+        wait: bool = False,
+        create_namespace: bool = False,
     ) -> list[str]:
         """Build the ``helm upgrade --install`` argv list (pure function — no I/O).
 
@@ -254,6 +291,10 @@ class HelmClient:
                 metadata (META-01 / Pitfall 4) where
                 ``BITBUCKET_STEP_TRIGGERER_UUID`` carries curly braces.
 
+            wait: When ``True``, appends ``--wait``. Not emitted a second time
+                when ``safe_upgrade`` already adds it.
+            create_namespace: When ``True``, appends ``--create-namespace``.
+
         Returns:
             Complete argv list suitable for ``subprocess.run``.
         """
@@ -279,6 +320,10 @@ class HelmClient:
                 argv.extend(["--set-json", sj])
         if history_max is not None:
             argv.extend(["--history-max", str(history_max)])
+        if create_namespace:
+            argv.append("--create-namespace")
+        if wait and not safe_upgrade:
+            argv.append("--wait")
         if safe_upgrade:
             # PIPE-05 / CONTEXT D5: --wait + --rollback-on-failure + --description marker for
             # rollback safety. Helm v4.2.2 renamed --atomic to --rollback-on-failure
@@ -304,6 +349,8 @@ class HelmClient:
         *,
         safe_upgrade: bool = False,
         set_json_args: list[str] | None = None,
+        wait: bool = False,
+        create_namespace: bool = False,
     ) -> HelmResult:
         """Run ``helm upgrade --install`` and return a typed result.
 
@@ -332,6 +379,8 @@ class HelmClient:
             safe_upgrade: When ``True``, forwards to ``_build_argv`` to append
                 ``--wait --rollback-on-failure --description "pipe:safe-upgrade"`` (PIPE-05 /
                 CONTEXT D5). Default ``False`` preserves backward compatibility.
+            wait: Forwarded to ``_build_argv`` (``--wait``).
+            create_namespace: Forwarded to ``_build_argv`` (``--create-namespace``).
 
         Returns:
             ``HelmResult`` with stdout, truncated stderr, returncode=0, and
@@ -340,6 +389,7 @@ class HelmClient:
         Raises:
             HelmExecutionError: helm exited with a non-zero return code.
             HelmTimeoutError: ``subprocess.run`` raised ``subprocess.TimeoutExpired``.
+            HelmExecutionError: helm could not be started (``OSError``).
         """
         argv = self._build_argv(
             release,
@@ -351,30 +401,11 @@ class HelmClient:
             timeout,
             safe_upgrade=safe_upgrade,
             set_json_args=set_json_args,
+            wait=wait,
+            create_namespace=create_namespace,
         )
         timeout_seconds = _parse_timeout(timeout)
-        try:
-            result = subprocess.run(  # noqa: S603
-                argv,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
-                env=os.environ.copy(),
-            )
-        except subprocess.TimeoutExpired as exc:
-            partial_stderr = ""
-            if exc.stderr is not None:
-                raw: str = (
-                    exc.stderr
-                    if isinstance(exc.stderr, str)
-                    else exc.stderr.decode("utf-8", errors="replace")
-                )
-                partial_stderr = self._redactor(raw)[-1024:]
-            msg = f"helm upgrade timed out after {exc.timeout}s"
-            if partial_stderr:
-                msg += f"; last stderr: {partial_stderr}"
-            raise HelmTimeoutError(msg) from exc
+        result = self._run_helm(argv, timeout_seconds, "upgrade")
 
         truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
 
@@ -392,7 +423,7 @@ class HelmClient:
             revision=revision,
         )
 
-    def history(self, release: str, namespace: str) -> list[HelmRevision]:
+    def history(self, release: str, namespace: str, timeout: str) -> list[HelmRevision]:
         """Fetch the release history from helm and return typed revision records.
 
         Runs ``helm history <release> -n <namespace> -o json --kubeconfig <path>``
@@ -405,6 +436,7 @@ class HelmClient:
         Args:
             release: Helm release name.
             namespace: Kubernetes namespace.
+            timeout: Go-duration string parsed by ``_parse_timeout``.
 
         Returns:
             List of ``HelmRevision`` records ordered by revision (ascending,
@@ -413,7 +445,8 @@ class HelmClient:
 
         Raises:
             HelmExecutionError: helm exited with a non-zero return code
-                (e.g. release not found).
+                (e.g. release not found) or could not be started.
+            HelmTimeoutError: helm did not finish within ``timeout``.
         """
         argv = [
             "helm",
@@ -426,13 +459,7 @@ class HelmClient:
             "--kubeconfig",
             str(self._kubeconfig_path),
         ]
-        result = subprocess.run(  # noqa: S603
-            argv,
-            capture_output=True,
-            text=True,
-            check=False,
-            env=os.environ.copy(),
-        )
+        result = self._run_helm(argv, _parse_timeout(timeout), "history")
         if result.returncode != 0:
             truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
             raise HelmExecutionError(
@@ -467,13 +494,11 @@ class HelmClient:
         BEFORE being returned to the caller, so Secret payloads are scrubbed at
         the HelmClient boundary (defense-in-depth — SEC-06 / CONTEXT D1).
 
-        helm-diff exit code semantics (per databus23/helm-diff README):
-            - ``0`` — no differences (diff is empty)
-            - ``1`` — differences exist (this is SUCCESS for the diff workflow)
-            - ``≥ 2`` — error (helm-diff encountered an unexpected failure)
-
-        Both exit codes 0 and 1 are treated as success; only ``≥ 2`` raises
-        ``HelmExecutionError``.
+        helm-diff exit code semantics (without ``--detailed-exitcode``, which
+        this client does not pass): ``0`` on success, with or without changes;
+        ``1`` on error. Any non-zero return code raises ``HelmExecutionError``.
+        ``--allow-unreleased`` is passed so a release that does not exist yet
+        is diffed against an empty manifest instead of failing.
 
         Args:
             release: Helm release name.
@@ -491,7 +516,7 @@ class HelmClient:
             Redacted diff text (stdout from ``helm diff upgrade``).
 
         Raises:
-            HelmExecutionError: helm-diff exited with returncode ``≥ 2``.
+            HelmExecutionError: helm-diff exited non-zero or could not be started.
             HelmTimeoutError: ``subprocess.run`` raised ``subprocess.TimeoutExpired``.
         """
         argv = self._build_diff_argv(
@@ -503,32 +528,9 @@ class HelmClient:
             set_json_args=set_json_args,
         )
         timeout_seconds = _parse_timeout(timeout)
-        try:
-            result = subprocess.run(  # noqa: S603
-                argv,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
-                env=os.environ.copy(),
-            )
-        except subprocess.TimeoutExpired as exc:
-            partial_stderr = ""
-            if exc.stderr is not None:
-                raw: str = (
-                    exc.stderr
-                    if isinstance(exc.stderr, str)
-                    else exc.stderr.decode("utf-8", errors="replace")
-                )
-                partial_stderr = self._redactor(raw)[-1024:]
-            msg = f"helm diff timed out after {exc.timeout}s"
-            if partial_stderr:
-                msg += f"; last stderr: {partial_stderr}"
-            raise HelmTimeoutError(msg) from exc
+        result = self._run_helm(argv, timeout_seconds, "diff")
 
-        # helm-diff exit code 1 = "differences exist" = SUCCESS for the diff workflow.
-        # Only returncode >= 2 indicates an actual error.
-        if result.returncode >= 2:
+        if result.returncode != 0:
             truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
             raise HelmExecutionError(
                 f"helm diff returned {result.returncode} — last stderr: {truncated_stderr}"
@@ -567,31 +569,11 @@ class HelmClient:
         Raises:
             HelmExecutionError: helm exited with a non-zero return code (exit_code=5).
             HelmTimeoutError: ``subprocess.run`` raised ``subprocess.TimeoutExpired`` (exit_code=6).
+            HelmExecutionError: also raised when helm could not be started (``OSError``).
         """
         argv = self._build_rollback_argv(release, revision, namespace)
         timeout_seconds = _parse_timeout(timeout)
-        try:
-            result = subprocess.run(  # noqa: S603
-                argv,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
-                env=os.environ.copy(),
-            )
-        except subprocess.TimeoutExpired as exc:
-            partial_stderr = ""
-            if exc.stderr is not None:
-                raw: str = (
-                    exc.stderr
-                    if isinstance(exc.stderr, str)
-                    else exc.stderr.decode("utf-8", errors="replace")
-                )
-                partial_stderr = self._redactor(raw)[-1024:]
-            msg = f"helm rollback timed out after {exc.timeout}s"
-            if partial_stderr:
-                msg += f"; last stderr: {partial_stderr}"
-            raise HelmTimeoutError(msg) from exc
+        result = self._run_helm(argv, timeout_seconds, "rollback")
 
         if result.returncode != 0:
             truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
@@ -683,9 +665,10 @@ class HelmClient:
     ) -> list[str]:
         """Build the ``helm diff upgrade`` argv list (pure function — no I/O).
 
-        The first 9 elements are always stable (PIPE-02):
+        The first 10 elements are always stable (PIPE-02):
             ``["helm", "diff", "upgrade", release, str(chart_path),
-               "--namespace", namespace, "--kubeconfig", str(self._kubeconfig_path)]``
+               "--namespace", namespace, "--kubeconfig", str(self._kubeconfig_path),
+               "--allow-unreleased"]``
 
         Unlike ``_build_argv`` (for ``helm upgrade --install``), this method does NOT
         include ``--install``, ``--timeout``, or ``--history-max`` — helm diff is a
@@ -719,6 +702,7 @@ class HelmClient:
             namespace,
             "--kubeconfig",
             str(self._kubeconfig_path),
+            "--allow-unreleased",
         ]
         for vf in values_files:
             argv.extend(["--values", vf])
