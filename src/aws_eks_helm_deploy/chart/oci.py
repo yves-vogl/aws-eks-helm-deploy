@@ -28,7 +28,7 @@ from __future__ import annotations
 import pathlib
 import re
 import shutil
-import subprocess  # CONTEXT D5 scoped exception; for cosign only.
+import subprocess  # Scoped exception; for cosign only.
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -59,9 +59,9 @@ class OciChart:
         version: Chart version pin, or ``None`` to pull the latest.
         registry_username: Registry username for authenticated registries, or ``None``
             for public registries.
-        registry_password: Registry password as ``SecretStr`` (Plan 04-02 type) for
+        registry_password: Registry password as ``SecretStr`` for
             authenticated registries, or ``None``. The single ``.get_secret_value()``
-            unwrap site is in ``_run_helm_registry_login`` (R13).
+            unwrap site is in ``_run_helm_registry_login``.
         verify: When ``True``, pull the chart, then run ``cosign verify`` against the
             pulled digest before yielding it.
         verify_identity: ``--certificate-identity`` value; required when ``verify=True``.
@@ -74,7 +74,7 @@ class OciChart:
         reference: str,
         version: str | None = None,
         registry_username: str | None = None,
-        registry_password: SecretStr | None = None,  # R13 — SecretStr from Plan 04-02
+        registry_password: SecretStr | None = None,
         verify: bool = False,
         verify_identity: str | None = None,  # CHART_VERIFY_CERTIFICATE_IDENTITY
         verify_oidc_issuer: str | None = None,  # CHART_VERIFY_CERTIFICATE_OIDC_ISSUER

@@ -1,34 +1,34 @@
 """Typed HelmClient — the sole subprocess entry point for the aws-eks-helm-deploy pipe.
 
-REQ traceability:
-    PIPE-01    — upgrade_install invokes ``helm upgrade --install`` with exact argv contract
-    PIPE-02    — diff invokes ``helm diff upgrade`` via the bundled helm-diff plugin (Phase 5 D2)
-    PIPE-04    — rollback invokes ``helm rollback <release> <revision>`` (Phase 5 D5)
-    PIPE-05    — SAFE_UPGRADE=true adds ``--wait --rollback-on-failure --description
-                 "pipe:safe-upgrade"`` to upgrade argv (Phase 5 D5 / 05-RESEARCH CONTRADICTION 2).
-                 The flag was named ``--atomic`` in helm 3.x; helm 4 renamed it to
-                 ``--rollback-on-failure`` (helm v4.2.2 pkg/cmd/upgrade.go L290 - ``--atomic``
-                 remains as a deprecated alias).
-    PIPE-06    — typed errors: HelmExecutionError (exit=5) and HelmTimeoutError (exit=6)
-    HISTORY-02 — ``--history-max`` passthrough; None suppresses the flag
-    META-01    — ``--set-string`` for ALL injected key=value pairs (Pitfall 4: curly braces)
-    CHART-02   — repo_add / repo_update / pull_repo typed methods for RepoChart (Phase 4)
-    CHART-03   — registry_login / pull_oci typed methods for OciChart (Phase 4)
-    SEC-06     — every stdout/stderr capture site routes through self._redactor (CONTEXT D1)
+Behaviour:
+    upgrade_install — invokes ``helm upgrade --install`` with exact argv contract
+    diff            — invokes ``helm diff upgrade`` via the bundled helm-diff plugin
+    rollback        — invokes ``helm rollback <release> <revision>``
+    SAFE_UPGRADE=true adds ``--wait --rollback-on-failure --description
+                      "pipe:safe-upgrade"`` to upgrade argv. helm does not record --wait
+                      status in release history, so the description marks the revision.
+                      The flag was named ``--atomic`` in helm 3.x; helm 4 renamed it to
+                      ``--rollback-on-failure`` (helm v4.2.2 pkg/cmd/upgrade.go L290 - ``--atomic``
+                      remains as a deprecated alias).
+    Typed errors   — HelmExecutionError (exit=5) and HelmTimeoutError (exit=6)
+    ``--history-max`` passthrough; None suppresses the flag
+    ``--set-string`` for ALL injected key=value pairs (curly braces)
+    repo_add / repo_update / pull_repo typed methods for RepoChart
+    registry_login / pull_oci typed methods for OciChart
+    Every stdout/stderr capture site routes through self._redactor
 
 Architecture:
-    CONTEXT D1 — this is the ONLY module in the codebase that imports ``subprocess``
-                 for HELM commands. chart/oci.py imports subprocess for cosign (CONTEXT D5
-                 scoped exception — cosign is a separate binary, not a helm subcommand).
-                 CONTEXT D1 — redactor defaults to redact_helm_output; tests inject a no-op
-                 via redactor= kwarg.
-    CONTEXT D2 — sync ``subprocess.run`` only; stderr truncated to last 32 KB.
-    CONTEXT D9 — ``_build_argv`` is a pure function, snapshot-tested via syrupy.
+    This is the ONLY module in the codebase that imports ``subprocess`` for HELM
+    commands. chart/oci.py imports subprocess for cosign (scoped exception — cosign is a
+    separate binary, not a helm subcommand).
+    The redactor defaults to redact_helm_output; tests inject a no-op via redactor= kwarg.
+    Sync ``subprocess.run`` only; stderr truncated to last 32 KB.
+    ``_build_argv`` is a pure function, snapshot-tested via syrupy.
 
-Pitfall coverage:
-    Pitfall 3 — ``history_max=0`` means UNLIMITED; valid value, emits ``--history-max 0``.
-    Pitfall 4 — BITBUCKET_STEP_TRIGGERER_UUID contains curly braces; ``--set-string``
-                 forces string interpretation for ALL set_args entries (RESEARCH G).
+Notes:
+    ``history_max=0`` means UNLIMITED; valid value, emits ``--history-max 0``.
+    BITBUCKET_STEP_TRIGGERER_UUID contains curly braces; ``--set-string``
+    forces string interpretation for ALL set_args entries.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ STDERR_MAX_BYTES: Final[int] = 32 * 1024
 """Maximum stderr bytes surfaced in HelmExecutionError / HelmTimeoutError messages."""
 
 REVISION_REGEX: Final[re.Pattern[str]] = re.compile(r"^REVISION:\s*(\d+)", re.MULTILINE)
-"""Parses ``REVISION: N`` from ``helm upgrade --install`` stdout (RESEARCH Section A)."""
+"""Parses ``REVISION: N`` from ``helm upgrade --install`` stdout."""
 
 TRUNCATION_MARKER: Final[str] = "...[truncated]...\n"
 """Prepended to truncated stderr so consumers know the output is partial."""
@@ -66,12 +66,12 @@ SAFE_UPGRADE_DESCRIPTION: Final[str] = "pipe:safe-upgrade"
 """Marker substring stored in helm release history description when SAFE_UPGRADE=true.
 
 The RollbackAction pre-flight check searches for this substring in HelmRevision.description
-to detect revisions deployed with --wait --rollback-on-failure. See 05-RESEARCH
-"CONTRADICTION 2" for the rationale: helm does NOT record --wait status in the history
-description by default, so the pipe explicitly sets it via --description on upgrade.
+to detect revisions deployed with --wait --rollback-on-failure. helm does NOT
+record --wait status in the history description by default, so the pipe explicitly sets it
+via --description on upgrade.
 
 The marker string is INTENTIONALLY preserved as ``"pipe:safe-upgrade"`` across the helm 3 →
-helm 4 migration (issue #70) so RollbackAction can still recognise revisions deployed by
+helm 4 migration so RollbackAction can still recognise revisions deployed by
 older pipe builds (helm 3.x with --atomic) — both are equally rollback-safe.
 """
 
@@ -150,7 +150,7 @@ class HelmClient:
     """Typed wrapper around the ``helm`` CLI binary.
 
     This class is the ONLY module in the codebase that calls ``subprocess.run``
-    (CONTEXT D1 layering rule). All other modules must call helm indirectly via
+    (layering rule). All other modules must call helm indirectly via
     this class.
 
     Args:
@@ -158,9 +158,8 @@ class HelmClient:
             exist and be accessible when ``upgrade_install`` or ``history``
             is called. No validation is performed in the constructor.
         redactor: Callable that scrubs Secret payloads from captured
-            stdout/stderr; defaults to ``redact_helm_output`` (SEC-06 /
-            CONTEXT D1). Inject a no-op (``lambda s: s``) in tests that
-            need raw output.
+            stdout/stderr; defaults to ``redact_helm_output``. Inject a no-op
+            (``lambda s: s``) in tests that need raw output.
     """
 
     def __init__(
@@ -224,7 +223,7 @@ class HelmClient:
     ) -> list[str]:
         """Build the ``helm upgrade --install`` argv list (pure function — no I/O).
 
-        The first 11 elements are always stable (PIPE-01 + HISTORY-02):
+        The first 11 elements are always stable:
             ``["helm", "upgrade", release, str(chart_path), "--install",
                "--namespace", namespace, "--kubeconfig", str(self._kubeconfig_path),
                "--timeout", timeout]``
@@ -243,16 +242,15 @@ class HelmClient:
                 values that contain literal curly braces.
             history_max: When ``None``, ``--history-max`` is omitted (helm
                 uses its own default of 10). When 0 or any non-negative int,
-                ``--history-max <N>`` is appended (0 means unlimited per
-                CONTEXT D4 / Pitfall 3).
+                ``--history-max <N>`` is appended (0 means unlimited).
             timeout: Go-duration string passed verbatim to helm
                 (e.g. ``"600s"`` or ``"10m"``).
             safe_upgrade: When ``True``, appends ``["--wait", "--rollback-on-failure",
                 "--description", SAFE_UPGRADE_DESCRIPTION]`` after the
-                ``--history-max`` block (PIPE-05 / CONTEXT D5). The
+                ``--history-max`` block. The
                 ``SAFE_UPGRADE_DESCRIPTION`` marker enables the
                 ``RollbackAction`` pre-flight check to detect safe-upgraded
-                revisions (05-RESEARCH CONTRADICTION 2 workaround).
+                revisions.
                 ``--rollback-on-failure`` is helm v4's canonical flag (per
                 helm v4.2.2 pkg/cmd/upgrade.go L290); ``--atomic`` from helm 3.x
                 remains as a deprecated alias but emits a stderr warning.
@@ -262,7 +260,7 @@ class HelmClient:
                 interprets braces as flow-set notation under both
                 ``--set`` and ``--set-string``; only ``--set-json`` treats
                 the value as a JSON literal). Used for the BITBUCKET_*
-                metadata (META-01 / Pitfall 4) where
+                metadata, where
                 ``BITBUCKET_STEP_TRIGGERER_UUID`` carries curly braces.
 
             wait: When ``True``, appends ``--wait``. Not emitted a second time
@@ -299,7 +297,7 @@ class HelmClient:
         if wait and not safe_upgrade:
             argv.append("--wait")
         if safe_upgrade:
-            # PIPE-05 / CONTEXT D5: --wait + --rollback-on-failure + --description marker for
+            # --wait + --rollback-on-failure + --description marker for
             # rollback safety. Helm v4.2.2 renamed --atomic to --rollback-on-failure
             # (pkg/cmd/upgrade.go L290-292: --atomic kept as deprecated alias that emits a
             # stderr WARNING). Using the canonical name avoids the deprecation noise on every
@@ -330,29 +328,28 @@ class HelmClient:
 
         Constructs the argv via ``_build_argv``, invokes ``subprocess.run``
         with ``check=False, capture_output=True, text=True``, and maps exit
-        codes to typed errors from the PipeError hierarchy (PIPE-06):
+        codes to typed errors from the PipeError hierarchy:
 
         - ``returncode != 0``  → ``HelmExecutionError`` (exit_code=5)
         - ``subprocess.TimeoutExpired`` → ``HelmTimeoutError`` (exit_code=6)
 
         Stderr is truncated to the last 32 KB on BOTH success and failure
-        paths (T-03-02-03 — defense against memory blow-up on chatty helm
+        paths (defense against memory blow-up on chatty helm
         error chains).
 
         Args:
             release: Helm release name.
             chart: Resolved local chart descriptor. The ``source_path``
                 attribute is extracted and passed to ``_build_argv``.
-                (``ResolvedChart`` lands in Plan 03-03; tests substitute a
-                duck-typed ``SimpleNamespace``.)
+                (Tests substitute a duck-typed ``SimpleNamespace``.)
             namespace: Kubernetes namespace.
             values_files: List of values file paths.
             set_args: List of ``"key=value"`` strings for ``--set-string``.
             history_max: ``None`` to omit ``--history-max``; 0 or N≥1 to pass it.
             timeout: Go-duration string, e.g. ``"600s"`` or ``"10m"``.
             safe_upgrade: When ``True``, forwards to ``_build_argv`` to append
-                ``--wait --rollback-on-failure --description "pipe:safe-upgrade"`` (PIPE-05 /
-                CONTEXT D5). Default ``False`` preserves backward compatibility.
+                ``--wait --rollback-on-failure --description "pipe:safe-upgrade"``.
+                Default ``False`` preserves backward compatibility.
             wait: Forwarded to ``_build_argv`` (``--wait``).
             create_namespace: Forwarded to ``_build_argv`` (``--create-namespace``).
 
@@ -403,7 +400,7 @@ class HelmClient:
         Runs ``helm history <release> -n <namespace> -o json --kubeconfig <path>``
         and parses the JSON output.
 
-        JSON shape per ``helm history -o json`` (RESEARCH Section A):
+        JSON shape per ``helm history -o json``:
         ``[{"revision": 1, "updated": "...", "status": "...",
             "chart": "...", "app_version": "...", "description": "..."}]``
 
@@ -461,12 +458,12 @@ class HelmClient:
         *,
         set_json_args: list[str] | None = None,
     ) -> str:
-        """Run ``helm diff upgrade`` and return the redacted diff text (PIPE-02 / SEC-06).
+        """Run ``helm diff upgrade`` and return the redacted diff text.
 
-        Invokes the bundled helm-diff plugin (Phase 5 D2 / Dockerfile stage
+        Invokes the bundled helm-diff plugin (installed in the Dockerfile stage
         ``helm-diff-fetch``). The diff text is routed through ``self._redactor``
         BEFORE being returned to the caller, so Secret payloads are scrubbed at
-        the HelmClient boundary (defense-in-depth — SEC-06 / CONTEXT D1).
+        the HelmClient boundary (defense-in-depth).
 
         helm-diff exit code semantics (without ``--detailed-exitcode``, which
         this client does not pass): ``0`` on success, with or without changes;
@@ -482,7 +479,7 @@ class HelmClient:
             values_files: List of values file paths; each produces
                 ``["--values", path]`` in order (last-wins semantics).
             set_args: List of ``"key=value"`` strings; each produces
-                ``["--set-string", "key=value"]`` (Pitfall 4 / RESEARCH G).
+                ``["--set-string", "key=value"]`` (curly-brace values).
             timeout: Go-duration string passed to ``parse_duration``
                 (e.g. ``"600s"`` or ``"10m"``).
 
@@ -519,11 +516,11 @@ class HelmClient:
         namespace: str,
         timeout: str,
     ) -> None:
-        """Run ``helm rollback <release> <revision>`` and return None on success (PIPE-04).
+        """Run ``helm rollback <release> <revision>`` and return None on success.
 
         Constructs argv via ``_build_rollback_argv``, invokes ``subprocess.run``
         with ``capture_output=True, text=True, check=False``, and maps exit codes
-        to typed errors from the PipeError hierarchy (PIPE-06):
+        to typed errors from the PipeError hierarchy:
 
         - ``returncode != 0``  → ``HelmExecutionError`` (exit_code=5)
         - ``subprocess.TimeoutExpired`` → ``HelmTimeoutError`` (exit_code=6)
@@ -532,7 +529,7 @@ class HelmClient:
         result at INFO level via structlog; stdout is not needed at the action layer.
 
         Stderr on the error path is redacted via ``self._redactor`` before appearing
-        in the ``HelmExecutionError`` message (T-05-01 / SEC-06).
+        in the ``HelmExecutionError`` message.
 
         Args:
             release: Helm release name.
@@ -556,7 +553,7 @@ class HelmClient:
             )
 
     # -----------------------------------------------------------------------
-    # Private argv builders — chart-resolution subcommands (Plan 04-06)
+    # Private argv builders — chart-resolution subcommands
     # -----------------------------------------------------------------------
 
     def _build_repo_add_argv(self, name: str, repo_url: str) -> list[str]:
@@ -592,7 +589,7 @@ class HelmClient:
     def _build_registry_login_argv(self, registry_host: str, username: str) -> list[str]:
         """Build ``helm registry login <host> --username <u> --password-stdin`` argv.
 
-        The password is passed via subprocess ``input=``, NOT via argv (R4 — prevents
+        The password is passed via subprocess ``input=``, NOT via argv (prevents
         credential exposure in process listing / ``ps ax``).
         """
         return [
@@ -602,7 +599,7 @@ class HelmClient:
             registry_host,
             "--username",
             username,
-            "--password-stdin",  # R4 — password via stdin, NEVER argv
+            "--password-stdin",  # password via stdin, NEVER argv
         ]
 
     def _build_pull_oci_argv(
@@ -639,7 +636,7 @@ class HelmClient:
     ) -> list[str]:
         """Build the ``helm diff upgrade`` argv list (pure function — no I/O).
 
-        The first 10 elements are always stable (PIPE-02):
+        The first 10 elements are always stable:
             ``["helm", "diff", "upgrade", release, str(chart_path),
                "--namespace", namespace, "--kubeconfig", str(self._kubeconfig_path),
                "--allow-unreleased"]``
@@ -648,9 +645,9 @@ class HelmClient:
         include ``--install``, ``--timeout``, or ``--history-max`` — helm diff is a
         read-only command and these flags are not applicable or accepted.
 
-        SEC-06: output from the subprocess that uses this argv flows through
+        Output from the subprocess that uses this argv flows through
         ``self._redactor`` in ``diff()`` before being returned to the caller.
-        PIPE-02: this argv serves the ACTION=diff / DRY_RUN=true workflow.
+        This argv serves the ACTION=diff / DRY_RUN=true workflow.
 
         Args:
             release: Helm release name.
@@ -661,7 +658,7 @@ class HelmClient:
             set_args: List of ``"key=value"`` strings; each produces
                 ``["--set-string", "key=value"]``. Uses ``--set-string``
                 (not ``--set``) for ALL entries to handle curly-brace values
-                such as BITBUCKET_STEP_TRIGGERER_UUID (RESEARCH G / Pitfall 4).
+                such as BITBUCKET_STEP_TRIGGERER_UUID.
 
         Returns:
             Complete argv list suitable for ``subprocess.run``.
@@ -695,13 +692,13 @@ class HelmClient:
     ) -> list[str]:
         """Build the ``helm rollback`` argv list (pure function — no I/O).
 
-        Returns the stable 8-element list (PIPE-04):
+        Returns the stable 8-element list:
             ``["helm", "rollback", release, str(revision),
                "--namespace", namespace, "--kubeconfig", str(self._kubeconfig_path)]``
 
         No ``--wait`` or ``--timeout`` are added here — helm rollback uses its own
         defaults. Safety is enforced BEFORE this call by RollbackAction's pre-flight
-        check against SAFE_UPGRADE_DESCRIPTION (CONTEXT D5 / 05-RESEARCH CONTRADICTION 2).
+        check against SAFE_UPGRADE_DESCRIPTION.
 
         Args:
             release: Helm release name.
@@ -773,7 +770,7 @@ class HelmClient:
         return result.stdout
 
     # -----------------------------------------------------------------------
-    # Public chart-resolution methods (Plan 04-06)
+    # Public chart-resolution methods
     # -----------------------------------------------------------------------
 
     def repo_add(self, name: str, repo_url: str, env: dict[str, str]) -> None:
@@ -783,7 +780,7 @@ class HelmClient:
             name: Repository alias to register (e.g. ``"bitnami"``).
             repo_url: HTTPS URL of the helm repository index.
             env: Full subprocess env dict; must contain HELM_REPOSITORY_CONFIG
-                and HELM_REPOSITORY_CACHE for cache isolation (R7).
+                and HELM_REPOSITORY_CACHE for cache isolation.
 
         Raises:
             ChartResolutionError: helm exited non-zero or timed out (exit_code=4).
@@ -840,11 +837,10 @@ class HelmClient:
     ) -> None:
         """Run ``helm registry login <host> --username <u> --password-stdin``.
 
-        The password is passed via subprocess ``input=``, NEVER via argv (R4 — prevents
+        The password is passed via subprocess ``input=``, NEVER via argv (prevents
         credential exposure in process listing / ``ps ax``). The caller must unwrap
         ``SecretStr`` via ``.get_secret_value()`` before passing the plaintext here;
-        that single unwrap site lives in ``chart/oci.py::OciChart._run_helm_registry_login``
-        (R13 — single SecretStr unwrap site).
+        that single unwrap site lives in ``chart/oci.py::OciChart._run_helm_registry_login``.
 
         Args:
             registry_host: OCI registry hostname, e.g. ``"ghcr.io"`` or
@@ -852,7 +848,7 @@ class HelmClient:
             username: Registry username.
             password: Plaintext password (caller has already unwrapped SecretStr).
             env: Full subprocess env dict; must contain ``HELM_REGISTRY_CONFIG`` and
-                ``DOCKER_CONFIG`` for credential isolation (RESEARCH §5).
+                ``DOCKER_CONFIG`` for credential isolation.
 
         Raises:
             ChartResolutionError: helm exited non-zero or timed out (exit_code=4).
@@ -898,7 +894,7 @@ class HelmClient:
             untar_dir: Directory where helm extracts the chart (``--untar-dir``).
             version: Chart version string, or ``None`` to pull the latest.
             env: Full subprocess env dict; must contain ``HELM_REGISTRY_CONFIG`` and
-                ``DOCKER_CONFIG`` for credential isolation (RESEARCH §5).
+                ``DOCKER_CONFIG`` for credential isolation.
 
         Raises:
             ChartResolutionError: helm exited non-zero or timed out (exit_code=4).

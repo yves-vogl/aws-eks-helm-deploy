@@ -1,16 +1,15 @@
 """DiffAction — orchestration root for helm diff upgrade (ACTION=diff / DRY_RUN=true).
 
-Requirements traceability:
-    PIPE-02:   DiffAction.run orchestrates ACTION=diff and DRY_RUN=true routing (CONTEXT D2)
-    SEC-06:    diff output flows through HelmClient.diff's redactor (CONTEXT D1); DiffAction
-               emits only the redacted return value — never raw helm stdout (T-05-01 guard)
+DiffAction.run orchestrates ACTION=diff and DRY_RUN=true routing. Diff output flows through
+HelmClient.diff's redactor; DiffAction emits only the redacted return value — never raw
+helm stdout.
 
-Architecture (CONTEXT D1):
+Architecture:
     - This module is < 50 LOC in DiffAction.run body.
     - No subprocess. No file I/O beyond kubeconfig context-manager use.
-    - subprocess lives exclusively in helm/client.py (D6 invariant).
+    - subprocess lives exclusively in helm/client.py.
 
-DRY_RUN routing (R7 from 05-RESEARCH):
+DRY_RUN routing:
     cli.py dispatches to DiffAction when ``settings.action == "diff"`` OR when
     ``settings.action == "upgrade" and settings.dry_run`` (DRY_RUN=true shortcut).
     DiffAction does NOT mutate cluster state — HelmClient.diff() is read-only.
@@ -18,7 +17,7 @@ DRY_RUN routing (R7 from 05-RESEARCH):
 BITBUCKET_* env vars:
     When inject_bitbucket_metadata is True, the same build_bitbucket_set_args()
     helper from upgrade.py is reused. When None or False, no injection occurs
-    (META-02 default-flip: None is the new sentinel meaning "unset").
+    (None is the sentinel meaning "unset").
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ logger = get_logger(__name__)
 
 
 class DiffAction:
-    """Orchestrates the full helm diff upgrade chain (CONTEXT D1 layering).
+    """Orchestrates the full helm diff upgrade chain.
 
     Mirrors UpgradeAction structure: auth -> EKS -> kubeconfig -> chart resolution
     -> helm diff (read-only). No subprocess calls here; all I/O is delegated to
@@ -81,7 +80,7 @@ class DiffAction:
         """
         s = self._settings
 
-        # Step 1: required-field defensive checks (R8 — same guards as UpgradeAction)
+        # Step 1: required-field defensive checks (same guards as UpgradeAction)
         if s.cluster_name is None:
             raise ConfigurationError("CLUSTER_NAME env var is required for ACTION=diff")
         if s.chart is None:
@@ -104,7 +103,7 @@ class DiffAction:
         # Step 6: chart source factory
         chart_source = select_chart_source(s)
 
-        # Step 7: Bitbucket metadata args (opt-in per META-01; None/False = skip).
+        # Step 7: Bitbucket metadata args (opt-in; None/False = skip).
         # Routed through --set-json (set_json_args) to preserve curly braces
         # in BITBUCKET_STEP_TRIGGERER_UUID — see actions.upgrade for the
         # full rationale.
@@ -148,7 +147,7 @@ class DiffAction:
                 cluster_name = cluster.name
             duration_ms = int((time.monotonic() - start) * 1000)
 
-            # Step 9: emit redacted diff + structlog (SEC-06: diff_text is already redacted)
+            # Step 9: emit redacted diff + structlog (diff_text is already redacted)
             header = f"helm diff complete for release {s.release_name} on cluster {cluster_name}"
             logger.info(
                 "diff complete",
@@ -158,7 +157,7 @@ class DiffAction:
                 cluster=cluster_name,
                 duration_ms=duration_ms,
             )
-            # PIPE-03: optionally post the diff to the Bitbucket PR (D3).
+            # Optionally post the diff to the Bitbucket PR.
             self._maybe_post_pr_comment(diff_text, s.release_name, cluster_name)
             pipe.success(f"{header}\n\n{diff_text}")
         return 0
@@ -166,7 +165,7 @@ class DiffAction:
     def _maybe_post_pr_comment(self, diff_text: str, release: str, cluster_name: str) -> None:
         """Post the diff as a Bitbucket PR comment when all 5 gate conditions are met.
 
-        Gate conditions (CONTEXT D3):
+        Gate conditions:
             1. settings.post_diff_as_comment is True
             2. settings.bitbucket_token is not None
             3. BITBUCKET_PR_ID env var is set (truthy)
@@ -178,7 +177,7 @@ class DiffAction:
         to help diagnose misconfigured PR builds.
 
         Any exception from post_diff_comment is swallowed and logged as WARN --
-        PR-comment posting is observability, not critical path (D3 R2 mitigation).
+        PR-comment posting is observability, not critical path.
         """
         s = self._settings
         if not s.post_diff_as_comment:
@@ -200,7 +199,7 @@ class DiffAction:
                     token=s.bitbucket_token.get_secret_value(),
                 )
             except Exception:
-                # PR-comment posting is observability, NOT critical path (D3).
+                # PR-comment posting is observability, NOT critical path.
                 # post_diff_comment is designed to never raise; this guard is defensive.
                 logger.warning("bitbucket.pr_comment.unexpected_exception", exc_info=True)
         else:

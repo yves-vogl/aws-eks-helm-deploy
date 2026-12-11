@@ -1,3 +1,3 @@
-"""kube subpackage — kubeconfig writer (Phase 3)."""
+"""kube subpackage — kubeconfig writer."""
 
 from __future__ import annotations

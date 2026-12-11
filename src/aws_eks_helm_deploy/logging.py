@@ -1,12 +1,11 @@
 """Structured logging for the pipe.
 
-OBS-01: stable field names listed in STABLE_FIELDS. Phase 2+ binds them at the top of each
-action via bind_safe_context(); Phase 1 only provides the infrastructure.
+Stable field names are listed in STABLE_FIELDS; actions bind them at the top of each
+run via bind_safe_context().
 
-OBS-02: credential blocklist enforced by bind_safe_context(). The ONLY sanctioned wrapper
+A credential blocklist is enforced by bind_safe_context(). The only sanctioned wrapper
 for adding keys to structlog context is bind_safe_context(). Direct calls to
-structlog.contextvars.bind_contextvars() bypass this guard and are excluded by convention in
-Phase 1; Phase 5 (SEC-06) adds a lint rule banning direct bind_contextvars() imports.
+structlog.contextvars.bind_contextvars() bypass this guard and are excluded by convention.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from structlog.tracebacks import ExceptionDictTransformer
 
 from aws_eks_helm_deploy.settings import Settings
 
-# OBS-01: stable field names emitted by every action invocation in Phase 2+.
+# Stable field names emitted by every action invocation.
 # These become the contract for log consumers (CloudWatch, Datadog, etc.).
 STABLE_FIELDS: tuple[str, ...] = (
     "action",
@@ -32,7 +31,7 @@ STABLE_FIELDS: tuple[str, ...] = (
     "duration_ms",
 )
 
-# OBS-02: keys that must NEVER appear in structlog context — they carry credential values.
+# Keys that must NEVER appear in structlog context — they carry credential values.
 CREDENTIAL_BLOCKLIST: frozenset[str] = frozenset(
     {
         "aws_access_key_id",
@@ -68,7 +67,7 @@ def configure_logging(settings: Settings) -> None:
 
     processors: list[structlog.types.Processor]
     if settings.log_format == "json":
-        # OBS-01: one JSON object per line on stderr; all stable keys are present
+        # One JSON object per line on stderr; all stable keys are present
         # whenever bind_safe_context() has been called at the action entry point.
         processors = [
             *shared_processors,

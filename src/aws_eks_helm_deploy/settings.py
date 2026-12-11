@@ -1,8 +1,6 @@
 """Settings module for aws-eks-helm-deploy.
 
-Requirements traceability:
-  - TOOL-02: src layout + pyproject.toml as single dep manifest
-  - OBS-02: DEBUG field controls log verbosity (see logging.py, Plan D)
+The DEBUG field controls log verbosity (see logging.py).
 
 All configuration is read from environment variables via pydantic-settings.
 Fields use Field(alias="ENV_VAR_NAME") to preserve the v1 env-var names from
@@ -12,16 +10,12 @@ INJECT_BITBUCKET_METADATA).
 Breaking change from v1:
   - NAMESPACE default changed from 'kube-public' (v1 bug) to 'default' (v2 fix)
   - INJECT_BITBUCKET_METADATA defaults to None (was False in v2.0b, unconditional in v1);
-    None is the sentinel used by META-03 to distinguish "unset" from "explicit false".
+    None is the sentinel used to distinguish "unset" from "explicit false".
 
-Phase 4 additions: OIDC_AUDIENCE (AUTH-03); REPO_URL + CHART_VERSION (CHART-02);
-REGISTRY_USERNAME + REGISTRY_PASSWORD (CHART-03 — password is SecretStr per R13);
-CHART_VERIFY + CHART_VERIFY_CERTIFICATE_IDENTITY + CHART_VERIFY_CERTIFICATE_OIDC_ISSUER
-(CHART-04).
-
-Phase 5 additions: ACTION=diff/rollback (PIPE-02/04); POST_DIFF_AS_COMMENT + BITBUCKET_TOKEN
-(PIPE-03 per D3); SAFE_UPGRADE (PIPE-05 per D5); REVISION (PIPE-04 per D5);
-INJECT_BITBUCKET_METADATA flipped to bool | None per META-02/D4.
+Other v2 additions: OIDC_AUDIENCE; REPO_URL + CHART_VERSION;
+REGISTRY_USERNAME + REGISTRY_PASSWORD (password is SecretStr);
+CHART_VERIFY + CHART_VERIFY_CERTIFICATE_IDENTITY + CHART_VERIFY_CERTIFICATE_OIDC_ISSUER;
+ACTION=diff/rollback; POST_DIFF_AS_COMMENT + BITBUCKET_TOKEN; SAFE_UPGRADE; REVISION.
 """
 
 from __future__ import annotations
@@ -111,7 +105,7 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
-    # AWS credentials (required at runtime in Phase 2+; optional in Phase 1 skeleton)
+    # AWS credentials (required at runtime; optional for unit tests)
     aws_region: str = Field(default="eu-central-1", alias="AWS_REGION")
     aws_access_key_id: str | None = Field(default=None, alias="AWS_ACCESS_KEY_ID")
     aws_secret_access_key: SecretStr | None = Field(default=None, alias="AWS_SECRET_ACCESS_KEY")
@@ -119,10 +113,10 @@ class Settings(BaseSettings):
     role_arn: str | None = Field(default=None, alias="ROLE_ARN")
     session_name: str = Field(default=DEFAULT_SESSION_NAME, alias="SESSION_NAME")
 
-    # OIDC (AUTH-03) — Phase 4
+    # OIDC
     oidc_audience: str | None = Field(default=None, alias="OIDC_AUDIENCE")
 
-    # Cluster + chart (required at runtime; optional for unit tests in Phase 1)
+    # Cluster + chart (required at runtime; optional for unit tests)
     cluster_name: str | None = Field(default=None, alias="CLUSTER_NAME")
     chart: str | None = Field(default=None, alias="CHART")
     release_name: str | None = Field(default=None, alias="RELEASE_NAME")
@@ -133,20 +127,20 @@ class Settings(BaseSettings):
     set_values: list[str] = Field(default_factory=list, alias="SET")
     values_files: list[str] = Field(default_factory=list, alias="VALUES")
     wait: bool = Field(default=False, alias="WAIT")
-    # CONTEXT D2: 600s default per Phase 3 corrections #5 (was "5m")
+    # 600s default (was "5m")
     timeout: str = Field(default="600s", alias="TIMEOUT")
-    # CONTEXT D4 / closes #17: unset=no flag; 0=unlimited; N>=1=passthrough; ge=0 rejects negatives
+    # unset=no flag; 0=unlimited; N>=1=passthrough; ge=0 rejects negatives
     history_max: int | None = Field(default=None, ge=0, alias="HISTORY_MAX")
 
-    # Repo + OCI chart sources (CHART-02, CHART-03) — Phase 4
+    # Repo + OCI chart sources
     repo_url: str | None = Field(default=None, alias="REPO_URL")
     chart_version: str | None = Field(default=None, alias="CHART_VERSION")
     registry_username: str | None = Field(default=None, alias="REGISTRY_USERNAME")
-    # SecretStr — prevents accidental leak via repr(settings) (RESEARCH §R13 / R4).
-    # Unwrap with .get_secret_value() at the single call site in Plan 04-07's chart/oci.py.
+    # SecretStr — prevents accidental leak via repr(settings).
+    # Unwrap with .get_secret_value() at the single call site in chart/oci.py.
     registry_password: SecretStr | None = Field(default=None, alias="REGISTRY_PASSWORD")
 
-    # Cosign verify (CHART-04) — Phase 4; keyless only, no PUBKEY config var (per CONTEXT D5)
+    # Cosign verify; keyless only, no PUBKEY config var
     chart_verify: bool = Field(default=False, alias="CHART_VERIFY")
     chart_verify_certificate_identity: str | None = Field(
         default=None,
@@ -157,27 +151,26 @@ class Settings(BaseSettings):
         alias="CHART_VERIFY_CERTIFICATE_OIDC_ISSUER",
     )
 
-    # Action dispatch (v2 new fields); widened in Phase 5 to support diff + rollback (PIPE-02/04)
+    # Action dispatch (v2 new fields); also supports diff + rollback
     action: Literal["upgrade", "diff", "rollback"] = Field(default="upgrade", alias="ACTION")
     dry_run: bool = Field(default=False, alias="DRY_RUN")
 
-    # Observability (OBS-01 / OBS-02)
+    # Observability
     log_format: Literal["human", "json"] = Field(default="human", alias="LOG_FORMAT")
     debug: bool = Field(default=False, alias="DEBUG")
 
-    # Metadata injection (META-02 — tri-state: None=unset/META-03-detect, True=inject, False=skip)
-    # Phase 5 breaking change: was bool=False; now bool|None=None so META-03 detector can fire
-    # a one-time WARN when values.yaml references 'bitbucket:' but the flag was never set (D4).
+    # Metadata injection (tri-state: None=unset/detect, True=inject, False=skip)
+    # Breaking change: was bool=False; now bool|None=None so the detector can fire
+    # a one-time WARN when values.yaml references 'bitbucket:' but the flag was never set.
     inject_bitbucket_metadata: bool | None = Field(default=None, alias="INJECT_BITBUCKET_METADATA")
 
-    # ── Phase 5 additions ─────────────────────────────────────────────────────
-    # PIPE-03 (D3): diff posted as Bitbucket PR comment
+    # Diff posted as Bitbucket PR comment
     post_diff_as_comment: bool = Field(default=False, alias="POST_DIFF_AS_COMMENT")
-    # SecretStr prevents repr(settings) from leaking the token — R4/T-05-02 carry-forward.
+    # SecretStr prevents repr(settings) from leaking the token.
     # Unwrap with .get_secret_value() at the single call site in bitbucket/pr_comment.py.
     bitbucket_token: SecretStr | None = Field(default=None, alias="BITBUCKET_TOKEN")
-    # PIPE-05 (D5): adds --wait --rollback-on-failure --description "pipe:safe-upgrade" to helm
-    # upgrade argv. (Helm 3 used --atomic; helm 4 renamed it to --rollback-on-failure — issue #70.)
+    # Adds --wait --rollback-on-failure --description "pipe:safe-upgrade" to helm
+    # upgrade argv. (Helm 3 used --atomic; helm 4 renamed it to --rollback-on-failure.)
     safe_upgrade: bool = Field(default=False, alias="SAFE_UPGRADE")
     # Target revision for ACTION=rollback. Helm revisions start at 1, so 0 can never match.
     revision: int | None = Field(default=None, ge=1, alias="REVISION")

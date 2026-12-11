@@ -1,10 +1,9 @@
 """AuthStrategy Protocol and AwsCredentials value object for aws-eks-helm-deploy.
 
-Requirements traceability:
-  - AUTH-01: defines the AuthStrategy Protocol (structural typing contract) and the
-    AwsCredentials frozen dataclass consumed by all strategy implementations.
+Defines the AuthStrategy Protocol (structural typing contract) and the AwsCredentials
+frozen dataclass consumed by all strategy implementations.
 
-Security note (STRIDE T-02-02-01 / T-02-02-02 / T-02-02-03):
+Security note:
   - AwsCredentials.__repr__ masks secret_access_key and shows only the last 4 chars
     of access_key_id — safe to pass to get_logger() or structlog context values.
   - AwsCredentials.to_boto3_kwargs() produces keys that ARE in CREDENTIAL_BLOCKLIST;
@@ -72,7 +71,7 @@ class AwsCredentials:
 
         Security note: These keys are in CREDENTIAL_BLOCKLIST. Spreading the
         returned dict into bind_safe_context() will raise ValueError — this is
-        the intended behavior (see T-02-02-02).
+        the intended behavior.
         """
         kwargs: dict[str, str] = {
             "aws_access_key_id": self.access_key_id,
@@ -87,8 +86,8 @@ class AwsCredentials:
 class AuthStrategy(Protocol):
     """Protocol satisfied by any AWS credential provider.
 
-    Implementations: StaticKeysStrategy (Plan 02-03), AssumeRoleStrategy (Plan 02-03),
-    OidcWebIdentityStrategy (Phase 4). No inheritance required — structural typing only.
+    Implementations: StaticKeysStrategy, AssumeRoleStrategy, OidcWebIdentityStrategy.
+    No inheritance required — structural typing only.
 
     @runtime_checkable enables isinstance(obj, AuthStrategy) checks in select_strategy()
     and in tests. Runtime check verifies the method NAME only, not the signature.

@@ -1,21 +1,20 @@
-"""Idempotent Bitbucket PR-comment poster for helm diff output (PIPE-03).
+"""Idempotent Bitbucket PR-comment poster for helm diff output.
 
-Requirements traceability:
-    PIPE-03    — posts the redacted helm diff as a single, idempotent comment on
-                 the Bitbucket Cloud PR when POST_DIFF_AS_COMMENT=true.
+Posts the redacted helm diff as a single, idempotent comment on the Bitbucket Cloud PR
+when POST_DIFF_AS_COMMENT=true.
 
-Architecture (CONTEXT D3 + 05-RESEARCH "CONTRADICTION 1"):
+Architecture:
     HTTP is via stdlib ``urllib.request`` only. ``bitbucket-pipes-toolkit`` 6.2.0
     does NOT expose a PR-comments wrapper, and its ``HttpRequestsHandler`` calls
-    ``fail()`` on HTTP errors — directly violating the D3 "4xx-tolerant,
-    warning-only" contract. ``urllib.request`` gives full control over error
+    ``fail()`` on HTTP errors — directly violating the required
+    "4xx-tolerant, warning-only" contract. ``urllib.request`` gives full control over error
     handling with zero additional dependencies.
 
-D6 invariant: NO ``subprocess`` import is present in this module. The token is
+Invariant: NO ``subprocess`` import is present in this module. The token is
 passed as a function-local ``str`` and placed in an HTTP ``Authorization: Bearer``
 header inside ``_api_request``. It never touches subprocess argv.
 
-Idempotency contract (D3):
+Idempotency contract:
     1. GET  /2.0/repositories/{ws}/{repo}/pullrequests/{pr_id}/comments?pagelen=100
     2. Search each comment body for the marker ``<!-- aws-eks-helm-deploy:diff -->``.
     3. If found  → PUT  .../comments/{comment_id}   (replace existing body)
@@ -57,7 +56,7 @@ def _sanitize_response_body(body: str, token: str) -> str:
     """Strip token literal and Authorization header lines from a response body.
 
     Applied BEFORE any ``logger.warning(... body=...)`` call to prevent
-    BITBUCKET_TOKEN values from appearing in logs (T-05-02 mitigation).
+    BITBUCKET_TOKEN values from appearing in logs.
 
     Args:
         body:  Raw HTTP response body string (may be empty).
@@ -134,12 +133,11 @@ def post_diff_comment(
 ) -> None:
     """Post (or update) the helm diff as a single idempotent Bitbucket PR comment.
 
-    Implements the D3 GET-then-POST-or-PUT idempotency algorithm. The function
+    Implements the GET-then-POST-or-PUT idempotency algorithm. The function
     is fire-and-forget: all HTTP error paths emit a WARN log and return without
-    raising — PR-comment posting is observability, not critical path (D3 R2
-    mitigation).
+    raising — PR-comment posting is observability, not critical path.
 
-    The ``diff_text`` MUST already be redacted (D1) before being passed to this
+    The ``diff_text`` MUST already be redacted before being passed to this
     function. The caller (``DiffAction.run``) is responsible for that invariant.
 
     Args:
@@ -157,8 +155,8 @@ def post_diff_comment(
         f"/pullrequests/{pr_id}/comments?pagelen=100"
     )
 
-    # Step 1: GET existing comments (first page — 100 comments is sufficient for
-    # Phase 5 v2.0; paginated ``next`` iteration is a follow-up if needed).
+    # Step 1: GET existing comments (first page — 100 comments is sufficient;
+    # paginated ``next`` iteration is a possible follow-up).
     status, body = _api_request("GET", comments_url, token)
     if status >= 400:
         logger.warning(
@@ -188,7 +186,7 @@ def post_diff_comment(
             existing_id = comment["id"]
             break
 
-    # Step 3: Build the comment body (marker on line 1 per D3 contract).
+    # Step 3: Build the comment body (marker on line 1).
     comment_payload: dict[str, Any] = {
         "content": {
             "raw": (

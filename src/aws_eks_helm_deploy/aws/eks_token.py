@@ -1,9 +1,6 @@
 """EKS bearer-token generator for aws-eks-helm-deploy.
 
-Requirements traceability:
-  - AUTH-07: pure-boto3 EKS token generation (no awscli import)
-
-Pure-boto3 — does NOT import awscli; verified by grep gate in 02-VALIDATION.md.
+Pure-boto3 — does NOT import awscli.
 Implements the same algorithm as awscli.customizations.eks.get_token without
 importing awscli. Uses botocore's event system to inject x-k8s-aws-id into
 the presigned STS GetCallerIdentity URL so it appears in X-Amz-SignedHeaders.
@@ -26,7 +23,7 @@ import botocore.exceptions
 from aws_eks_helm_deploy.errors import EksTokenError
 
 # ---------------------------------------------------------------------------
-# Module-level constants (all Final per AUTH-07 spec; match upstream values)
+# Module-level constants (all Final; match upstream values)
 # ---------------------------------------------------------------------------
 
 TOKEN_PREFIX: Final[str] = "k8s-aws-v1."  # noqa: S105 — not a password; EKS token format prefix
@@ -107,10 +104,9 @@ def generate_eks_token(
         """Inject x-k8s-aws-id into the request before SigV4 signing.
 
         This fires after _retrieve_header (different event) and before signing,
-        so the header value is included in X-Amz-SignedHeaders (T-02-01-04
-        mitigation). The `request` argument is botocore's AWSPreparedRequest
-        whose .headers is a plain dict; botocore's type stubs provide no
-        more-specific type for before-sign event arguments.
+        so the header value is included in X-Amz-SignedHeaders.
+        The `request` argument is botocore's AWSPreparedRequest whose .headers is a plain
+        dict; botocore's type stubs provide no more-specific type for before-sign event arguments.
         """
         # botocore types `request` as Any; .headers attribute access is safe at runtime.
         # The ANN401 noqa above is accepted: botocore provides no typed stub for this arg.

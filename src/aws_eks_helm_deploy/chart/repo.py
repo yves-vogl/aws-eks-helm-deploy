@@ -1,17 +1,16 @@
 """RepoChart — Helm repository chart source.
 
-Requirements traceability:
-  - CHART-02 (Phase 4): consumer sets CHART=repo://<name>/<chart> + REPO_URL +
+Usage: consumer sets CHART=repo://<name>/<chart> + REPO_URL +
     optional CHART_VERSION; this module runs `helm repo add` + `helm repo update` +
     `helm pull <name>/<chart>` into a tempdir and yields a ResolvedChart whose
     source_path points at the unpacked chart directory.
 
 Architecture:
-  - All subprocess.run calls go through HelmClient (Phase 3 D1 invariant preserved).
+  - All subprocess.run calls go through HelmClient (HelmClient is the only subprocess entry point).
     This module constructs a HelmClient internally (with kubeconfig_path=None — none
     needed for repo ops) and calls helm_client.repo_add/repo_update/pull_repo.
     The HelmClient routes each through subprocess.run from helm/client.py only.
-  - Tempdir lifecycle mirrors kube/kubeconfig.py (CONTEXT D6): mkdtemp ->
+  - Tempdir lifecycle mirrors kube/kubeconfig.py: mkdtemp ->
     try/yield/finally(rmtree).
   - Env isolation: HELM_REPOSITORY_CONFIG + HELM_REPOSITORY_CACHE point at the
     tempdir so nothing leaks to ~/.config/helm/.
@@ -66,7 +65,7 @@ class RepoChart:
     def resolve(self) -> Iterator[ResolvedChart]:
         """Yield a ResolvedChart with source_path inside a tempdir.
 
-        Lifecycle (mirrors kube/kubeconfig.py CONTEXT D6):
+        Lifecycle (mirrors kube/kubeconfig.py):
           1. Create a tempdir with prefix ``aws-eks-helm-deploy-chart-``.
           2. Set HELM_REPOSITORY_CONFIG + HELM_REPOSITORY_CACHE in a scoped env
              dict so helm writes repo config + cache only inside the tempdir.
@@ -74,11 +73,11 @@ class RepoChart:
           4. helm repo update <name>
           5. helm pull <name>/<chart> --destination <tmpdir>
                 --untar --untar-dir <tmpdir>/unpacked [--version <version>]
-          6. Discover the single unpacked subdirectory (R7: chart name from
+          6. Discover the single unpacked subdirectory (chart name from
              Chart.yaml, NOT the tarball filename or repo ref path component).
           7. Parse Chart.yaml, build and yield ResolvedChart.
           8. finally: shutil.rmtree(tmpdir, ignore_errors=True) — fires on
-             both normal exit AND exception (CONTEXT D6).
+             both normal exit AND exception.
 
         Raises:
             ChartResolutionError: If helm commands fail, or the unpacked
@@ -89,13 +88,13 @@ class RepoChart:
             unpack_dir = tmpdir / "unpacked"
             unpack_dir.mkdir(exist_ok=True)
 
-            # Isolated env — nothing leaks to ~/.config/helm/ (RESEARCH §5 + R7)
+            # Isolated env — nothing leaks to ~/.config/helm/
             env: dict[str, str] = os.environ.copy()
             env["HELM_REPOSITORY_CONFIG"] = str(tmpdir / "repositories.yaml")
             env["HELM_REPOSITORY_CACHE"] = str(tmpdir / "cache")
 
             # HelmClient with a placeholder kubeconfig_path — repo ops don't need it,
-            # but the constructor requires a Path argument (Deviation 2 from 04-06 PLAN).
+            # but the constructor requires a Path argument).
             # The placeholder path is never created or read by repo_add/update/pull_repo.
             helm_client = HelmClient(kubeconfig_path=tmpdir / "unused-kubeconfig.yaml")
 
@@ -107,7 +106,7 @@ class RepoChart:
             repo_chart = f"{self._name}/{self._chart}"
             helm_client.pull_repo(repo_chart, tmpdir, unpack_dir, self._version, env)
 
-            # 4. Single-subdir discovery (R7) — chart name from Chart.yaml,
+            # 4. Single-subdir discovery — chart name from Chart.yaml,
             # NOT the tgz filename or repo ref path component.
             candidates = [p for p in unpack_dir.iterdir() if p.is_dir()]
             if len(candidates) != 1:
@@ -117,8 +116,7 @@ class RepoChart:
                 )
             chart_dir = candidates[0]
 
-            # 5. Parse Chart.yaml for name + version (reuses helper from chart/local.py
-            #    per Plan 04-05 Deviation 2).
+            # 5. Parse Chart.yaml for name + version (reuses helper from chart/local.py).
             data = _parse_chart_yaml(chart_dir)
             yield ResolvedChart(
                 name=str(data.get("name", chart_dir.name)),

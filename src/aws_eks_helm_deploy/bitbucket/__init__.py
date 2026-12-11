@@ -1,4 +1,4 @@
-"""Bitbucket Cloud REST API helpers (Phase 5 PIPE-03)."""
+"""Bitbucket Cloud REST API helpers."""
 
 from __future__ import annotations
 

@@ -1,8 +1,7 @@
 """Composable STS AssumeRole on top of any AuthStrategy.
 
-Requirements traceability:
-  - AUTH-02: AssumeRoleStrategy wraps any base AuthStrategy and calls STS AssumeRole
-    on top of its credentials, returning short-lived AwsCredentials with an expiration.
+AssumeRoleStrategy wraps any base AuthStrategy and calls STS AssumeRole on top of its
+credentials, returning short-lived AwsCredentials with an expiration.
 
 Rationale:
     This strategy is intentionally stateless — it calls the base strategy and STS on
@@ -11,14 +10,14 @@ Rationale:
     of an ordinary helm upgrade run.
 
     Composability: the base can be any object satisfying the AuthStrategy Protocol.
-    Phase 2 uses StaticKeysStrategy as the base. Phase 4 will use OidcWebIdentityStrategy
-    as the base — no change to this class is needed.
+    select_strategy() wraps StaticKeysStrategy; any other strategy can serve as the base
+    without changes to this class.
 
-Security notes (STRIDE T-02-03-01 through T-02-03-04):
+Security notes:
     - Error messages include only AWS-side Code + Message (never credential values).
     - botocore resolves the STS endpoint from the region (regional by default, per partition).
     - RoleSessionName is taken verbatim from the constructor
-      (Plan 02-04 enforces length/char limits).
+      (callers enforce length/char limits).
     - RoleArn unauthorised? → ClientError → AuthenticationError (AWS trust-policy controls access).
 """
 
@@ -56,7 +55,7 @@ class AssumeRoleStrategy:
         role_arn: Full ARN of the IAM role to assume
             (e.g. ``arn:aws:iam::123456789012:role/MyRole``).
         session_name: RoleSessionName passed to STS verbatim.
-            Callers (Plan 02-04) are responsible for enforcing the AWS 64-char
+            Callers are responsible for enforcing the AWS 64-char
             limit and the ``[\\w+=,.@-]+`` character constraint.
         region: AWS region for the regional STS endpoint
             (e.g. ``eu-central-1``). Selects the regional STS endpoint.
@@ -105,8 +104,8 @@ class AssumeRoleStrategy:
         )
 
         try:
-            # ExternalId: Phase 2 deferred — see AUTH-NEXT (Phase 4 + IAM template work)
-            # Duration: omit DurationSeconds — accept AWS default 3600s per RESEARCH Section E
+            # ExternalId: not sent.
+            # Duration: omit DurationSeconds — accept AWS default 3600s.
             response = sts.assume_role(
                 RoleArn=self._role_arn,
                 RoleSessionName=self._session_name,

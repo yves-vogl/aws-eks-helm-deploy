@@ -1,11 +1,10 @@
 """ClusterAccess value object + boto3 describe_cluster wrapper for aws-eks-helm-deploy.
 
-Requirements traceability:
-  - PIPE-01 prerequisite: provides the endpoint + CA data that kube/kubeconfig.py
-    writes into the helm-readable kubeconfig.
+Provides the endpoint + CA data that kube/kubeconfig.py writes into the helm-readable
+kubeconfig.
 
-Security note (T-03-01): ca_data is base64-encoded public certificate material;
-passed through verbatim per Pitfall 1 — do NOT base64-decode it before writing
+Security note: ca_data is base64-encoded public certificate material;
+passed through verbatim — do NOT base64-decode it before writing
 to the kubeconfig. The certificate-authority-data field in the kubeconfig expects
 the already-base64-encoded form returned by the EKS API.
 
@@ -38,10 +37,10 @@ class ClusterAccess:
 
     Fields:
         name: EKS cluster name (= CLUSTER_NAME env var). Doubles as the kubeconfig
-            context name per CONTEXT D7.
+            context name.
         endpoint: HTTPS URL for the EKS API server (from describe_cluster response).
         ca_data: Base64-encoded CA certificate from certificateAuthority.data.
-            Passed through VERBATIM — never decoded (Pitfall 1 mitigation).
+            Passed through VERBATIM — never decoded.
         region: AWS region where the cluster lives.
     """
 

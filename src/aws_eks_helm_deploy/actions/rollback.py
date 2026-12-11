@@ -1,24 +1,22 @@
 """RollbackAction — orchestration root for helm rollback (ACTION=rollback).
 
-Requirements traceability:
-    PIPE-04:   RollbackAction.run orchestrates ACTION=rollback with pre-flight check
-    PIPE-05:   pre-flight uses SAFE_UPGRADE_DESCRIPTION to detect revisions deployed
-               with --wait --rollback-on-failure (CONTEXT D5 / 05-RESEARCH CONTRADICTION 2
-               workaround). In helm 3.x the flag was --atomic; helm 4 renamed it to
-               --rollback-on-failure (issue #70 migration). Both forms produce releases tagged
-               with SAFE_UPGRADE_DESCRIPTION, so historical helm-3 deploys remain rollback-safe.
+RollbackAction.run orchestrates ACTION=rollback with a pre-flight check. The pre-flight
+uses SAFE_UPGRADE_DESCRIPTION to detect revisions deployed with --wait --rollback-on-failure.
+In helm 3.x the flag was --atomic; helm 4 renamed it to --rollback-on-failure. Both forms
+produce releases tagged with SAFE_UPGRADE_DESCRIPTION, so historical helm-3 deploys remain
+rollback-safe.
 
-Architecture (CONTEXT D1):
+Architecture:
     - This module is < 50 LOC in RollbackAction.run body.
     - No subprocess. No file I/O beyond kubeconfig context-manager use.
-    - subprocess lives exclusively in helm/client.py (D6 invariant).
+    - subprocess lives exclusively in helm/client.py.
     - No chart resolution — rollback operates on the cluster's stored release.
       select_chart_source is intentionally NOT imported here.
 
-Rollback safety contract (CONTEXT D5):
+Rollback safety contract:
     helm does NOT record --wait status in the history description by default (this remains
     true for both helm 3.x and helm 4.x as of v4.2.2). The pipe works around this by
-    explicitly setting --description "pipe:safe-upgrade" on upgrade (PIPE-05). The pre-flight
+    explicitly setting --description "pipe:safe-upgrade" on upgrade. The pre-flight
     check here searches for that substring in HelmRevision.description before authorising
     rollback. If absent, the action raises ChartResolutionError (exit=4) with a consumer-
     friendly error message.
@@ -51,12 +49,12 @@ logger = get_logger(__name__)
 
 
 class RollbackAction:
-    """Orchestrates the helm rollback chain with pre-flight safety check (CONTEXT D1 layering).
+    """Orchestrates the helm rollback chain with pre-flight safety check.
 
     Mirrors UpgradeAction structure: auth -> EKS -> kubeconfig -> pre-flight -> rollback.
     No subprocess calls here; all I/O is delegated to typed primitives.
 
-    Pre-flight contract (PIPE-05 / CONTEXT D5):
+    Pre-flight contract:
         Reads ``helm history`` and refuses rollback unless the target revision's
         ``description`` field contains ``SAFE_UPGRADE_DESCRIPTION`` (``"pipe:safe-upgrade"``).
         This prevents rolling back to revisions deployed without ``--wait/--atomic``.
