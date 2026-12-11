@@ -1,20 +1,20 @@
 """Integration tests for UpgradeAction against a kind cluster.
 
-Per CONTEXT D10 + RESEARCH Section C: kind does NOT accept EKS bearer tokens,
+Kind does NOT accept EKS bearer tokens,
 so these tests use kind's OWN admin kubeconfig via the ``kind_kubeconfig``
 fixture + UpgradeAction's ``kubeconfig_override`` kwarg. The EKS-token path is
-unit-tested via @mock_aws in Phase 2 + Plan 03-01.
+unit-tested via @mock_aws elsewhere.
 
 All tests carry:
   - @pytest.mark.integration  — opts into the integration tier
-  - @pytest.mark.flaky(reruns=3, reruns_delay=5)  — ROADMAP Risk 2 mitigation;
-    guards against transient kind startup flakiness on cold runners (CONTEXT D10)
+  - @pytest.mark.flaky(reruns=3, reruns_delay=5)  — guards against transient kind startup
+    flakiness on cold runners
 
 Requirements covered:
-  - CHART-01: end-to-end deploy of minimal chart on real cluster
-  - CHART-05: pipe.success message contains chart name + version (exact format)
-  - PIPE-01:  helm upgrade --install chain reaches real helm binary
-  - PIPE-06:  typed HelmExecutionError raised on chart-render failure
+  - end-to-end deploy of minimal chart on real cluster
+  - pipe.success message contains chart name + version (exact format)
+  - helm upgrade --install chain reaches real helm binary
+  - typed HelmExecutionError raised on chart-render failure
   - HISTORY-01 + HISTORY-02: HISTORY_MAX=5 + 6 upgrades → exactly 5 revisions
   - META-01:  INJECT_BITBUCKET_METADATA=true + 5 BITBUCKET_* env vars → all 5
               bitbucket.* keys in helm get values, curly-brace UUID verbatim
@@ -129,12 +129,12 @@ def test_upgrade_action_deploys_minimal_chart(
 ) -> None:
     """Happy path: UpgradeAction deploys the minimal chart and reports success.
 
-    Requirements: CHART-01 (end-to-end on real cluster), CHART-05 (success message
-    format), PIPE-01 (helm upgrade --install chain reaches real binary).
+    Covers: end-to-end deploy on a real cluster, the success message format, and
+    the helm upgrade --install chain reaching the real binary.
 
     Asserts:
       - action.run(pipe) returns 0.
-      - pipe.success called once; message contains chart name + version per D7.
+      - pipe.success called once; message contains chart name + version per the documented format.
       - helm status reports STATUS=deployed after the action.
     """
     release = f"happy-path-{uuid.uuid4().hex[:8]}"
@@ -146,7 +146,7 @@ def test_upgrade_action_deploys_minimal_chart(
         result = action.run(pipe)
         assert result == 0, f"Expected return code 0, got {result}"
 
-        # CHART-05: verify pipe.success was called with the exact D7 format
+        # Verify pipe.success was called with the exact format
         pipe.success.assert_called_once()
         success_message: str = pipe.success.call_args[0][0]
         assert "minimal" in success_message, (
@@ -162,7 +162,7 @@ def test_upgrade_action_deploys_minimal_chart(
             f"Success message format mismatch: {success_message!r}"
         )
 
-        # CHART-01: verify helm cluster state shows deployed
+        # Verify helm cluster state shows deployed
         status_proc = _run_helm(
             "status",
             release,
@@ -355,7 +355,7 @@ def test_failure_path_surfaces_non_zero_exit_with_human_message(
 ) -> None:
     """Helm chart-render failure raises HelmExecutionError with helm error in user_message.
 
-    Requirements: PIPE-06 (typed error + non-zero exit code).
+    Covers: typed error + non-zero exit code.
 
     Constructs a bad chart whose configmap.yaml uses ``required`` to force helm
     to fail at template-render time. Asserts HelmExecutionError is raised with
@@ -365,7 +365,7 @@ def test_failure_path_surfaces_non_zero_exit_with_human_message(
     cli.py. cli.py's ``except PipeError: pipe.fail(exc.user_message)`` translation
     is covered at the unit-test level by test_cli.py::test_main_catches_pipe_error.
     The integration test scope is "does helm failure produce a typed HelmExecutionError?"
-    — the exception assertion is sufficient for PIPE-06 at this tier.
+    — the exception assertion is sufficient at this tier.
     """
     # Build a bad chart whose template forces helm to fail at render time
     bad_chart = tmp_path / "bad-chart"

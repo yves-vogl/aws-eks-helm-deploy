@@ -1,4 +1,4 @@
-"""Structural tests for Phase 7 / Plan 07-02 / DOC-04.
+"""Structural tests for the ADR template and the authored ADRs.
 
 Asserts that:
 
@@ -29,11 +29,11 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 ADR_DIR = REPO_ROOT / "docs" / "adr"
 
 #: The MADR 4.0 ``template/adr-template.md`` upstream blob SHA, captured at
-#: tag ``4.0.0`` (released 2024-09-17). Recorded in 07-RESEARCH.md Q4 and
-#: in the provenance comment of ``docs/adr/0000-template.md``.
+#: tag ``4.0.0`` (released 2024-09-17). Recorded in
+#: the provenance comment of ``docs/adr/0000-template.md``.
 MADR_4_0_TEMPLATE_BLOB_SHA: str = "08dac30ed895cf728fc7da95f9702ca4dd5ab900"
 
-#: Filenames of every ADR shipped by Plan 07-02 (template + 9 authored ADRs) plus
+#: Filenames of every ADR shipped initially (template + 9 authored ADRs) plus
 #: ADR-0010 added for the helm v3 → v4 migration in v3.0.0 (issue #70).
 EXPECTED_ADR_FILENAMES: frozenset[str] = frozenset(
     {
@@ -88,7 +88,7 @@ def test_adr_template_declares_madr_4_0_provenance() -> None:
     The provenance comment is the on-disk record of which upstream revision
     we vendored. The verifier reproduces this by downloading the upstream
     raw URL and confirming ``git hash-object`` matches the SHA recorded
-    here. See 07-RESEARCH.md Q4 for the pinning rationale.
+    here.
     """
     template = ADR_DIR / "0000-template.md"
     content = template.read_text(encoding="utf-8")
@@ -121,7 +121,7 @@ def test_adr_template_has_madr_4_0_canonical_sections() -> None:
 
 
 def test_all_nine_adrs_exist() -> None:
-    """All 9 authored ADRs (0001..0009) must ship by Plan 07-02."""
+    """All 9 authored ADRs (0001..0009) must ship."""
     actual = {p.name for p in ADR_DIR.glob("[0-9][0-9][0-9][0-9]-*.md")}
     missing = EXPECTED_ADR_FILENAMES - actual
     assert not missing, (

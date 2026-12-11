@@ -1,4 +1,4 @@
-"""Structural tests for Phase 7 / Plan 07-06 / DOC-05.
+"""Structural tests for CONTRIBUTING.md.
 
 Asserts CONTRIBUTING.md documents the uv sync / pre-commit / pytest / kind
 development loop and the Conventional Commits rule.
@@ -41,28 +41,28 @@ def test_contributing_md_exists() -> None:
 
 
 def test_contributing_documents_uv_sync() -> None:
-    """DOC-05: CONTRIBUTING.md documents the ``uv sync`` step."""
+    """CONTRIBUTING.md documents the ``uv sync`` step."""
     assert "uv sync" in CONTRIBUTING_MD.read_text(encoding="utf-8"), (
         "CONTRIBUTING.md must document `uv sync` as part of the dev loop (DOC-05)."
     )
 
 
 def test_contributing_documents_pre_commit() -> None:
-    """DOC-05: CONTRIBUTING.md documents ``pre-commit``."""
+    """CONTRIBUTING.md documents ``pre-commit``."""
     assert "pre-commit" in CONTRIBUTING_MD.read_text(encoding="utf-8"), (
         "CONTRIBUTING.md must document `pre-commit` as part of the dev loop (DOC-05)."
     )
 
 
 def test_contributing_documents_pytest() -> None:
-    """DOC-05: CONTRIBUTING.md references ``pytest`` (the test runner)."""
+    """CONTRIBUTING.md references ``pytest`` (the test runner)."""
     assert "pytest" in CONTRIBUTING_MD.read_text(encoding="utf-8"), (
         "CONTRIBUTING.md must reference `pytest` as the test runner (DOC-05)."
     )
 
 
 def test_contributing_documents_kind() -> None:
-    """DOC-05: CONTRIBUTING.md mentions ``kind`` for the integration smoke loop."""
+    """CONTRIBUTING.md mentions ``kind`` for the integration smoke loop."""
     text = CONTRIBUTING_MD.read_text(encoding="utf-8")
     assert "kind" in text.lower(), (
         "CONTRIBUTING.md must mention `kind` for the integration loop "
@@ -71,14 +71,14 @@ def test_contributing_documents_kind() -> None:
 
 
 def test_contributing_documents_conventional_commits() -> None:
-    """DOC-05: CONTRIBUTING.md references the Conventional Commits rule."""
+    """CONTRIBUTING.md references the Conventional Commits rule."""
     assert "Conventional Commits" in CONTRIBUTING_MD.read_text(encoding="utf-8"), (
         "CONTRIBUTING.md must reference Conventional Commits (DOC-05)."
     )
 
 
 def test_contributing_all_required_tokens_covered() -> None:
-    """DOC-05 aggregate gate: every required token must be present."""
+    """Aggregate gate: every required token must be present."""
     text = CONTRIBUTING_MD.read_text(encoding="utf-8")
     # ``kind`` may appear capitalised; downcast for the membership check.
     text_lower = text.lower()

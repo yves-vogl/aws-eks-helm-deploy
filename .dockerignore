@@ -38,7 +38,7 @@ CHANGELOG.md
 logo.png
 logo.pxd
 
-# --- CI configuration (Phase 6 owns the GH Actions release pipeline) ---
+# --- CI configuration ---
 bitbucket-pipelines.yml
 
 # Not COPYd by Dockerfile (v1 legacy, dev tooling, design docs)

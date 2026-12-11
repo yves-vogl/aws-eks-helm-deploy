@@ -11,9 +11,9 @@ The ``built_image`` fixture:
   - Yields the image tag string to each acceptance test that requests the fixture.
   - Best-effort cleanup: ``docker rmi`` on session exit (failures silently ignored).
 
-Phase 1 scope: four smoke tests (non-root uid, uid >= 10000, no Python traceback,
+Scope: four smoke tests (non-root uid, uid >= 10000, no Python traceback,
 curl purged, git purged).
-Phase 2+ extends with auth/helm-action smoke tests; Phase 6 wires this into GHA.
+Further auth/helm-action smoke tests may be added; CI runs this tier as a gate.
 """
 
 from __future__ import annotations

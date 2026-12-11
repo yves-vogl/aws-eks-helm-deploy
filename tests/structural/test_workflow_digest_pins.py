@@ -1,5 +1,5 @@
 """Structural tests asserting every GitHub Action reference under `.github/workflows/*.yml` is
-pinned to a 40-character commit SHA (Phase 6 / D7 / Pitfall #5 / RESEARCH §3 action digest table).
+pinned to a 40-character commit SHA .
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def test_workflows_directory_exists() -> None:
 def test_all_workflow_uses_pinned_to_digest() -> None:
     """Every `uses:` reference must contain a 40-character lowercase hex SHA digest.
 
-    Pitfall #5 — mutable tags (@v4, @main) allow compromised actions to slip in overnight.
+    Mutable tags (@v4, @main) allow compromised actions to slip in overnight.
     """
     violations: list[str] = []
     for path, line_no, ref in _collect_uses_refs():
@@ -72,7 +72,7 @@ def test_all_workflow_uses_pinned_to_digest() -> None:
 
 
 def test_no_unpinned_v_tag_references() -> None:
-    """No `uses:` reference may end with a bare version tag like `@v4` (Pitfall #5)."""
+    """No `uses:` reference may end with a bare version tag like `@v4`."""
     violations: list[str] = []
     for path, line_no, ref in _collect_uses_refs():
         if re.search(r"@v\d+", ref):

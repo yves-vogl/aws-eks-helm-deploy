@@ -1,6 +1,6 @@
 """Structural tests for the sign-and-attest job in .github/workflows/release.yml.
 
-Phase 6 / SEC-01 / SEC-02 / SEC-03 / CI-03. Asserts: cosign keyless (registry-side bundle in 2.x),
+Asserts: cosign keyless (registry-side bundle in 2.x),
 both SBOM formats attested, SLSA provenance via attest-build-provenance (shape-pinned to a
 full commit SHA).
 """
@@ -24,7 +24,7 @@ RELEASE_YML_PATH = (
     pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows" / "release.yml"
 )
 
-# Shape-only pin check (Pitfall #5 / #101 recurrence fix): assert every
+# Shape-only pin check: assert every
 # pinned action is on a full 40-char commit SHA, never a specific SHA value
 # — hardcoding the value guarantees the test breaks on exactly the
 # Dependabot bump it exists to permit.
@@ -98,7 +98,7 @@ def test_sign_attest_declares_id_token_write(release_workflow: dict[str, Any]) -
 
 
 def test_sign_attest_declares_attestations_write(release_workflow: dict[str, Any]) -> None:
-    """sign-and-attest must declare attestations: write — required for SLSA provenance (SEC-03)."""
+    """sign-and-attest must declare attestations: write — required for SLSA provenance."""
     perms: dict[str, Any] = release_workflow["jobs"]["sign-and-attest"].get("permissions", {})
     assert perms.get("attestations") == "write", (
         f"SEC-03 enabling condition: sign-and-attest must have permissions.attestations: write; "
@@ -141,7 +141,7 @@ def test_sign_attest_installs_cosign_matching_dockerfile(release_workflow: dict[
 
 
 def test_sign_attest_has_cosign_sign_step(release_workflow: dict[str, Any]) -> None:
-    """A cosign sign step against the image manifest must exist (SEC-01).
+    """A cosign sign step against the image manifest must exist.
 
     Cosign 2.x stores signature + cert + Rekor inclusion proof as OCI artifacts
     alongside the image in the registry; no local `--bundle` file is required.
@@ -168,7 +168,7 @@ def test_sign_attest_has_cosign_sign_step(release_workflow: dict[str, Any]) -> N
 
 
 def test_sign_attest_generates_spdx_sbom(release_workflow: dict[str, Any]) -> None:
-    """anchore/sbom-action step with format: spdx-json must exist (SEC-02 / D8)."""
+    """anchore/sbom-action step with format: spdx-json must exist."""
     steps = _get_sign_attest_steps(release_workflow)
     found = False
     for step in steps:
@@ -185,7 +185,7 @@ def test_sign_attest_generates_spdx_sbom(release_workflow: dict[str, Any]) -> No
 
 
 def test_sign_attest_generates_cyclonedx_sbom(release_workflow: dict[str, Any]) -> None:
-    """anchore/sbom-action step with format: cyclonedx-json must exist (SEC-02 / D8)."""
+    """anchore/sbom-action step with format: cyclonedx-json must exist."""
     steps = _get_sign_attest_steps(release_workflow)
     found = False
     for step in steps:
@@ -202,7 +202,7 @@ def test_sign_attest_generates_cyclonedx_sbom(release_workflow: dict[str, Any]) 
 
 
 def test_sign_attest_attests_spdx_via_cosign(release_workflow: dict[str, Any]) -> None:
-    """A cosign attest step with --type spdxjson must exist (CONTEXT D8 contract)."""
+    """A cosign attest step with --type spdxjson must exist (attestation contract)."""
     steps = _get_sign_attest_steps(release_workflow)
     found = False
     for step in steps:
@@ -217,7 +217,7 @@ def test_sign_attest_attests_spdx_via_cosign(release_workflow: dict[str, Any]) -
 
 
 def test_sign_attest_attests_cyclonedx_via_cosign(release_workflow: dict[str, Any]) -> None:
-    """A cosign attest step with --type cyclonedx must exist (CONTEXT D8 contract)."""
+    """A cosign attest step with --type cyclonedx must exist (attestation contract)."""
     steps = _get_sign_attest_steps(release_workflow)
     found = False
     for step in steps:
@@ -246,7 +246,7 @@ def test_sign_attest_uses_attest_build_provenance_v4(release_workflow: dict[str,
 
 
 def test_sign_attest_manifest_assembly_has_three_tags(release_workflow: dict[str, Any]) -> None:
-    """imagetools create step must apply three tags: vX.Y.Z, :MAJOR (rolling), :latest (MIG-01)."""
+    """imagetools create step must apply three tags: vX.Y.Z, :MAJOR (rolling), :latest."""
     steps = _get_sign_attest_steps(release_workflow)
     imagetools_step: dict[str, Any] | None = None
     for step in steps:
@@ -275,7 +275,7 @@ def test_sign_attest_manifest_assembly_has_three_tags(release_workflow: dict[str
 def test_sign_attest_has_qemu_smoke_check(release_workflow: dict[str, Any]) -> None:
     """Smoke-test step must detect unknown platforms while ignoring attestation-manifests.
 
-    Pitfall #2 guard: a real (non-attestation) manifest entry with
+    Multi-arch guard: a real (non-attestation) manifest entry with
     platform=unknown/unknown is the QEMU-broken arm64 telltale. SLSA attestation
     manifests legitimately carry platform=unknown/unknown plus annotation
     ``vnd.docker.reference.type=attestation-manifest`` and must NOT trigger the

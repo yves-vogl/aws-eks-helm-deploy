@@ -40,7 +40,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra docs
 
-      - name: Generate variables reference (RESEARCH Q10 pitfall #4 — must run before strict build)
+      - name: Generate variables reference (must run before strict build)
         run: uv run python scripts/generate-variables-doc.py
 
       - name: Verify no drift in variables doc

@@ -1,4 +1,4 @@
-"""Phase 2 integration smoke — end-to-end auth wire-in shape verification.
+"""Integration smoke — end-to-end auth wire-in shape verification.
 
 Real EKS webhook validation is out of scope per RESEARCH Section G.
 These tests verify the structural shape of the auth wire (Settings → select_strategy →
@@ -54,7 +54,7 @@ def test_static_keys_produce_credentials(monkeypatch: pytest.MonkeyPatch) -> Non
     Verifies:
     - select_strategy returns a StaticKeysStrategy instance.
     - get_credentials() returns an AwsCredentials with the expected access_key_id.
-    - repr() does not expose the secret value (Phase 02-02 contract crossover).
+    - repr() does not expose the secret value (contract crossover).
     """
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", _TEST_ACCESS_KEY_ID)
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", _TEST_SECRET_ACCESS_KEY)
@@ -66,7 +66,7 @@ def test_static_keys_produce_credentials(monkeypatch: pytest.MonkeyPatch) -> Non
 
     creds = strategy.get_credentials()
     assert creds.access_key_id == _TEST_ACCESS_KEY_ID
-    # repr() must not expose secret VALUE (Phase 02-02 AwsCredentials masked repr contract).
+    # repr() must not expose secret VALUE (AwsCredentials masked repr contract).
     # The field name "secret_access_key" appears as text; only the VALUE is redacted.
     assert _TEST_SECRET_ACCESS_KEY not in repr(creds)
     assert "<redacted>" in repr(creds)

@@ -1,6 +1,6 @@
-# Phase 6 / SEC-07 — Daily Trivy rescan of the published GHCR image.
+# Daily Trivy rescan of the published GHCR image.
 # Scans :latest AND the current major tag (derived from the release-please manifest). CRITICAL+HIGH findings → SARIF upload + auto-issue.
-# Pitfall #1: scheduled workflow does NOT request id-token:write (cron is not PR-triggered
+# The scheduled workflow does NOT request id-token:write (cron is not PR-triggered
 # but the discipline applies — no OIDC token elevation outside release.yml).
 name: security-rescan
 

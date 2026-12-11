@@ -5,7 +5,7 @@
 #   - REGISTRY_USERNAME / REGISTRY_PASSWORD if the OCI registry is private.
 # Expected outcome:
 #   Cosign verifies the chart signature, then helm upgrade --install runs.
-# Reference: docs/migration/v1-to-v2.md + REQUIREMENTS CHART-03 + CHART-04.
+# Reference: docs/migration/v1-to-v2.md.
 
 image: atlassian/default-image:4
 

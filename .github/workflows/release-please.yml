@@ -1,13 +1,13 @@
-# Phase 6 / CI-02 / CONTEXT D1 — release-please driver.
+# release-please driver.
 # On every push to main, googleapis/release-please-action inspects accumulated
 # Conventional Commits and opens-or-updates a single Release PR. The PR DOES NOT
-# auto-merge (D1); Yves reviews and squash-merges manually. The merged release-PR
+# auto-merge; Yves reviews and squash-merges manually. The merged release-PR
 # creates the tag and GitHub Release (e.g. v3.0.1) using GITHUB_TOKEN.
 #
 # Tags created with GITHUB_TOKEN do NOT trigger `on: push: tags` workflows, so the
 # `publish` job below calls release.yml (workflow_call) once a release was created.
 #
-# Pitfall #1: the release-please job only AUTHORS the Release PR and the tag. The
+# The release-please job only AUTHORS the Release PR and the tag. The
 # `publish` job grants id-token:write solely because release.yml needs it for
 # keyless signing; the called workflow still declares its own per-job scopes.
 name: release-please
@@ -45,7 +45,7 @@ jobs:
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           # The project ships its release-please config at the dot-prefixed path
-          # `.release-please-config.json` (Phase 6 CONTEXT D1 — enforced by
+          # `.release-please-config.json` (enforced by
           # `tests/structural/test_release_please_config.py`). The action's
           # default `config-file:` input is `release-please-config.json` (no
           # dot), so we override it explicitly here; without the override the

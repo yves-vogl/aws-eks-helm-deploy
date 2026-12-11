@@ -1,10 +1,9 @@
 name: ci
 
-# Phase 6 / CI-01 / SEC-04 / SEC-05 — 7-job parallel fan-out per CONTEXT D9.
-# Jobs run independently; failure of any one surfaces the bad job for fast triage.
-# Pitfall #1: NO job in this workflow requests id-token:write (PR-triggered jobs
-# must not be able to mint OIDC tokens). The release pipeline (release.yml,
-# Plan 06-04) is the ONLY workflow allowed to request id-token:write.
+# Parallel CI jobs. They run independently, so a failure points at one job.
+# No job in this workflow requests id-token: write, because pull_request-triggered
+# jobs must not be able to mint OIDC tokens. Only the release jobs (release.yml and
+# the publish job in release-please.yml) and the Scorecard analysis request it.
 
 on:
   push:
@@ -130,7 +129,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras --frozen
 
-      - name: Validate .trivyignore grammar + emit bare sidecar (D2 + SEC-04)
+      - name: Validate .trivyignore grammar + emit bare sidecar
         # The D2 grammar has inline `# expires=… rationale=… reviewer=…` comments
         # for human review hygiene. Trivy does NOT honour inline comments after
         # the CVE ID, so we emit a bare sidecar with comments stripped and point
@@ -199,7 +198,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras --frozen
 
-      - name: Validate .trivyignore grammar + emit bare sidecar (D2 + SEC-04)
+      - name: Validate .trivyignore grammar + emit bare sidecar
         run: bash scripts/trivyignore-check.sh .trivyignore .trivyignore.bare
 
       - name: Run Trivy config scan (Dockerfile + IaC)
@@ -305,7 +304,6 @@ jobs:
   docs-drift:
     name: "docs-drift (variables.md regen check)"
     runs-on: ubuntu-24.04
-    # Phase 7 / Plan 07-03 / DOC-02 SC-2 — 8th job mirroring D9 fan-out shape.
     # Regenerates docs/reference/variables.md from src/aws_eks_helm_deploy/settings.py
     # and fails if the regenerated file drifts from the committed copy.
     steps:

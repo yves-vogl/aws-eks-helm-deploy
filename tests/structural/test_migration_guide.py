@@ -1,8 +1,8 @@
-"""Structural tests for Phase 7 / Plan 07-04 / DOC-03.
+"""Structural tests for the v1-to-v2 migration guide.
 
-Asserts the migration guide covers every breaking change AND that the D10
-6-month placeholder is committed verbatim (SI-07-07 gate; Plan 07-06 also
-embeds this string in SECURITY.md).
+Asserts the migration guide covers every breaking change AND that the
+v1.x maintenance wording is committed verbatim (SECURITY.md carries the
+same wording).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ MIGRATION_MD = REPO_ROOT / "docs" / "migration" / "v1-to-v2.md"
 OLD_MIGRATION_MD = REPO_ROOT / "docs" / "guides" / "v1-to-v2.md"
 
 # Literal section tokens / breaking-change names that MUST appear in the guide
-# (DOC-03). The intent is structural: each token represents a breaking change
+# (the guide's breaking changes). The intent is structural: each token represents a breaking change
 # Yves wants surfaced. A failure here means the move + polish silently dropped
 # a section.
 REQUIRED_BREAKING_CHANGE_TOKENS: frozenset[str] = frozenset(
@@ -37,7 +37,7 @@ REQUIRED_BREAKING_CHANGE_TOKENS: frozenset[str] = frozenset(
 )
 
 # v1.x maintenance policy: NOT maintained (post-v2.0.0 clean break, see
-# SECURITY.md). The original Phase 7 plan (D10 / SI-07-07) committed to a
+# SECURITY.md). The original plan committed to a
 # 6-month security-fix window — that was dropped after v2.0.0. The migration
 # guide must say so unambiguously.
 V1_NOT_MAINTAINED_WORDING = "not maintained"
@@ -54,26 +54,26 @@ def test_migration_guide_at_new_path() -> None:
 
 
 def test_old_migration_guide_removed() -> None:
-    """The Phase 5/6 draft location is empty after the git mv."""
+    """The earlier draft location is empty after the git mv."""
     assert not OLD_MIGRATION_MD.exists(), (
         f"{OLD_MIGRATION_MD} should be removed by `git mv` to docs/migration/"
     )
 
 
 # ---------------------------------------------------------------------------
-# Content gates (DOC-03)
+# Content gates
 # ---------------------------------------------------------------------------
 
 
 def test_migration_guide_covers_every_breaking_change() -> None:
-    """DOC-03 gate: every breaking-change token appears in the guide."""
+    """Every breaking-change token appears in the guide."""
     text = MIGRATION_MD.read_text(encoding="utf-8")
     missing = {token for token in REQUIRED_BREAKING_CHANGE_TOKENS if token not in text}
     assert not missing, f"migration guide is missing breaking-change tokens: {sorted(missing)}"
 
 
 def test_migration_guide_covers_inject_bitbucket_metadata() -> None:
-    """DOC-03 spotlight: INJECT_BITBUCKET_METADATA section is non-trivially documented."""
+    """INJECT_BITBUCKET_METADATA section is non-trivially documented."""
     text = MIGRATION_MD.read_text(encoding="utf-8")
     # The token should appear at least 3 times (section heading + admonition +
     # before/after example) — a single mention would mean only the glance
@@ -95,7 +95,7 @@ def test_migration_guide_states_v1_not_maintained() -> None:
 
 
 def test_migration_guide_cross_references_examples_diff() -> None:
-    """MIG-03 gate: the guide cross-links to the examples/migration-v1-to-v2 diff."""
+    """The guide cross-links to the examples/migration-v1-to-v2 diff."""
     text = MIGRATION_MD.read_text(encoding="utf-8")
     assert "examples/migration-v1-to-v2" in text, (
         "migration guide must cross-reference examples/migration-v1-to-v2/"

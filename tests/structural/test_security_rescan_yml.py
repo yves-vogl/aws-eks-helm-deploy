@@ -1,4 +1,4 @@
-"""Structural tests for .github/workflows/security-rescan.yml (Phase 6 / SEC-07).
+"""Structural tests for .github/workflows/security-rescan.yml.
 
 Asserts: daily cron trigger, workflow_dispatch, no id-token:write, matrix over derived
 tags, SARIF upload step, issue-creator script invoked, Trivy action SHA-pinned,
@@ -24,7 +24,7 @@ SECURITY_RESCAN_YML_PATH = (
     pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows" / "security-rescan.yml"
 )
 
-# Shape-only pin check (Pitfall #5 / #101 recurrence fix): assert every `uses:`
+# Shape-only pin check: assert every `uses:`
 # is pinned to a full 40-char lowercase-hex commit SHA, never a specific SHA
 # value — hardcoding the value guarantees the test breaks on exactly the
 # Dependabot bump it exists to permit. See test_workflow_digest_pins.py for
@@ -103,7 +103,7 @@ def test_security_rescan_yml_exists() -> None:
 
 
 def test_security_rescan_has_daily_cron(workflow: dict[str, Any]) -> None:
-    """on.schedule must contain a daily cron entry (SEC-07)."""
+    """on.schedule must contain a daily cron entry."""
     on_block = _get_on_block(workflow)
     schedule: list[dict[str, str]] = on_block.get("schedule", [])
     assert isinstance(schedule, list) and len(schedule) >= 1, (
@@ -124,7 +124,7 @@ def test_security_rescan_has_workflow_dispatch(workflow: dict[str, Any]) -> None
 
 
 def test_security_rescan_no_id_token_write(workflow: dict[str, Any]) -> None:
-    """No permissions block (workflow or job-level) may grant id-token: write (Pitfall #1).
+    """No permissions block (workflow or job-level) may grant id-token: write.
 
     Scheduled workflows do NOT need OIDC tokens.
     """
@@ -153,7 +153,7 @@ def test_security_rescan_permissions_minimal(workflow: dict[str, Any]) -> None:
     GITHUB_TOKEN. The rescan job still needs security-events:write (SARIF
     upload) and issues:write (auto-issue creation) at job level only.
 
-    NO id-token present at workflow OR job level (Pitfall #1 guard — checked
+    NO id-token present at workflow OR job level (no-OIDC guard — checked
     independently by test_security_rescan_no_id_token_anywhere).
     """
     wf_perms: Any = workflow.get("permissions", {})
@@ -200,7 +200,7 @@ def test_security_rescan_matrix_is_derived_from_manifest(workflow: dict[str, Any
 
 
 def test_security_rescan_uploads_sarif(workflow: dict[str, Any]) -> None:
-    """At least one step must use github/codeql-action/upload-sarif (SEC-07 Code Scanning)."""
+    """At least one step must use github/codeql-action/upload-sarif (Code Scanning)."""
     steps = _all_steps(workflow)
     upload_steps = [s for s in steps if "upload-sarif" in s.get("uses", "")]
     assert len(upload_steps) >= 1, (
@@ -216,7 +216,7 @@ def test_security_rescan_uploads_sarif(workflow: dict[str, Any]) -> None:
 
 
 def test_security_rescan_invokes_issue_creator(workflow: dict[str, Any]) -> None:
-    """At least one step must invoke scripts/rescan-issue-creator.py (SEC-07 dedup issues)."""
+    """At least one step must invoke scripts/rescan-issue-creator.py (dedup issues)."""
     steps = _all_steps(workflow)
     script_steps = [s for s in steps if "scripts/rescan-issue-creator.py" in s.get("run", "")]
     assert len(script_steps) >= 1, (
@@ -263,7 +263,7 @@ def test_security_rescan_has_probe_step(workflow: dict[str, Any]) -> None:
 
 
 def test_security_rescan_runs_on_pinned_ubuntu(workflow: dict[str, Any]) -> None:
-    """rescan job must run on ubuntu-24.04 (D4 — NOT ubuntu-latest)."""
+    """rescan job must run on ubuntu-24.04 (NOT ubuntu-latest)."""
     rescan_job: dict[str, Any] = workflow.get("jobs", {}).get("rescan", {})
     runs_on: Any = rescan_job.get("runs-on")
     assert runs_on == "ubuntu-24.04", (

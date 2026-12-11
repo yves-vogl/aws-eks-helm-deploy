@@ -1,4 +1,4 @@
-"""Structural test for .scorecard-exception.md D3 grammar (SEC-10).
+"""Structural test for .scorecard-exception.md grammar.
 
 Runs the existing `scripts/scorecard-exception-check.py` validator as a
 structural test so the grammar gate runs on every push via the unit-coverage
@@ -24,12 +24,12 @@ CHECKER = REPO_ROOT / "scripts" / "scorecard-exception-check.py"
 
 
 def test_checker_script_exists() -> None:
-    """The D3 grammar validator script must exist."""
+    """The grammar validator script must exist."""
     assert CHECKER.is_file(), f"missing: {CHECKER}"
 
 
 def test_scorecard_exception_grammar_valid() -> None:
-    """Run the D3 grammar validator on `.scorecard-exception.md` if present.
+    """Run the grammar validator on `.scorecard-exception.md` if present.
 
     Skips if the file is absent (the exception file is optional — only present
     when an OSSF Scorecard check is intentionally being suppressed).

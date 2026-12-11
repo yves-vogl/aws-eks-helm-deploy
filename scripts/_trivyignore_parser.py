@@ -1,6 +1,6 @@
-"""Phase 6 / SEC-04 / D2 — .trivyignore grammar parser.
+"""The .trivyignore grammar parser.
 
-Enforces the D2 grammar:
+Enforces this grammar:
   CVE-XXXX-NNNNN  # expires=YYYY-MM-DD rationale="…" reviewer=<github-handle>
 
 Rules:
@@ -9,7 +9,7 @@ Rules:
   - reviewer=<github-handle> must be present.
 
 This module is CI infrastructure (NOT product code); exempt from 100% coverage rule
-per Plan 06-07's pyproject.toml omit list.
+via the pyproject.toml coverage omit list.
 """
 
 from __future__ import annotations

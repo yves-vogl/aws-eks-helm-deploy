@@ -1,6 +1,6 @@
-"""Structural tests for `.github/workflows/docs.yml` (Plan 07-05 / DOC-02 SC-1 + SC-3 / D9).
+"""Structural tests for `.github/workflows/docs.yml`.
 
-Enforces SI-07-01 (no id-token), concurrency settings, generator-before-build ordering,
+Enforces no id-token, concurrency settings, generator-before-build ordering,
 40-char SHA pinning, and mike deploy presence.
 """
 
@@ -26,7 +26,7 @@ def test_docs_yml_exists() -> None:
 
 
 def test_docs_yml_does_not_request_id_token() -> None:
-    """SI-07-01 — no id-token: write anywhere in this workflow."""
+    """No id-token: write anywhere in this workflow."""
     text = WF.read_text()
     assert "id-token" not in text, "docs.yml MUST NOT request id-token"
 

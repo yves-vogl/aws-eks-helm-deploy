@@ -1,6 +1,6 @@
-"""Structural tests for .github/dependabot.yml (Phase 6 / CI-05 / SEC-08 / D6 / RESEARCH C3).
+"""Structural tests for .github/dependabot.yml.
 
-Asserts: 3 ecosystems, uv uses chore prefix (C3), docker uses fix prefix (SEC-08),
+Asserts: 3 ecosystems, uv uses chore prefix, docker uses fix prefix,
 explicit groups blocks, weekly schedule for all ecosystems.
 """
 
@@ -67,10 +67,10 @@ def test_dependabot_has_three_ecosystems(config: dict[str, Any]) -> None:
 
 
 def test_uv_ecosystem_uses_chore_prefix(config: dict[str, Any]) -> None:
-    """uv ecosystem must use 'chore' commit-message prefix (C3 correction).
+    """uv ecosystem must use 'chore' commit-message prefix .
 
     Using 'fix' would cause release-please to cut a patch release on every
-    Python dep bump — the C3 correction prevents this.
+    Python dep bump — the chore prefix prevents this.
     """
     prefix = _get_ecosystem(config, "uv")["commit-message"]["prefix"]
     assert prefix == "chore", (
@@ -79,7 +79,7 @@ def test_uv_ecosystem_uses_chore_prefix(config: dict[str, Any]) -> None:
 
 
 def test_docker_ecosystem_uses_fix_prefix(config: dict[str, Any]) -> None:
-    """docker ecosystem must use 'fix' commit-message prefix (SEC-08 contract).
+    """docker ecosystem must use 'fix' commit-message prefix.
 
     fix(deps): base-image bump → release-please reads as patch → opens Release PR
     → maintainer merges → release.yml republishes a freshly-scanned image to GHCR.
@@ -102,7 +102,7 @@ def test_github_actions_ecosystem_uses_chore_prefix(config: dict[str, Any]) -> N
 
 
 def test_all_ecosystems_have_groups(config: dict[str, Any]) -> None:
-    """Every ecosystem entry must define a non-empty 'groups' dict (D6 PR-noise reduction)."""
+    """Every ecosystem entry must define a non-empty 'groups' dict (PR-noise reduction)."""
     for entry in config["updates"]:
         ecosystem = entry["package-ecosystem"]
         groups = entry.get("groups")

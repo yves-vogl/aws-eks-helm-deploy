@@ -1,6 +1,6 @@
 """Structural tests for .github/workflows/cosign-verify.yml.
 
-Phase 6 / SEC-01 / CONTEXT D7 / Pitfall #1. Asserts: pull_request trigger
+Asserts: pull_request trigger
 (not pull_request_target), no id-token elevation, both SBOM attestations
 verified, bootstrap-graceful probe step present.
 """
@@ -24,7 +24,7 @@ COSIGN_VERIFY_YML_PATH = (
     pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows" / "cosign-verify.yml"
 )
 
-# Shape-only pin check (Pitfall #5 / #101 recurrence fix): assert the
+# Shape-only pin check: assert the
 # cosign-installer step is pinned to a full 40-char commit SHA, never a
 # specific SHA value — hardcoding the value guarantees the test breaks on
 # exactly the Dependabot bump it exists to permit.
@@ -106,7 +106,7 @@ def test_cosign_verify_triggers_on_pull_request(workflow: dict[str, Any]) -> Non
 
 
 def test_cosign_verify_does_not_use_pull_request_target(workflow: dict[str, Any]) -> None:
-    """cosign-verify.yml must NOT use pull_request_target (Pitfall #1 — OIDC elevation risk)."""
+    """cosign-verify.yml must NOT use pull_request_target (OIDC elevation risk)."""
     on_block = _get_on_block(workflow)
     assert "pull_request_target" not in on_block, (
         "Security violation (Pitfall #1): cosign-verify.yml must not use pull_request_target — "
@@ -127,7 +127,7 @@ def test_cosign_verify_workflow_permissions_minimal(workflow: dict[str, Any]) ->
 def test_cosign_verify_no_id_token_write(workflow: dict[str, Any]) -> None:
     """No permissions block (workflow-level or per-job) may grant id-token: write.
 
-    This is the LOAD-BEARING test for Pitfall #1 — PR-triggered workflows must
+    This is the LOAD-BEARING test for the no-OIDC rule: PR-triggered workflows must
     not be able to mint OIDC tokens.
     """
     # Check workflow-level permissions
@@ -257,7 +257,7 @@ def test_cosign_verify_concurrency_cancel_in_progress(workflow: dict[str, Any]) 
 
 
 def test_cosign_verify_runs_on_ubuntu_pinned(workflow: dict[str, Any]) -> None:
-    """verify job must run on ubuntu-24.04 (D4 — NOT ubuntu-latest)."""
+    """verify job must run on ubuntu-24.04 (NOT ubuntu-latest)."""
     verify_job: dict[str, Any] = workflow.get("jobs", {}).get("verify", {})
     runs_on: Any = verify_job.get("runs-on")
     assert runs_on == "ubuntu-24.04", (

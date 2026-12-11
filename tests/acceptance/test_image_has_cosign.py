@@ -1,7 +1,7 @@
 """Acceptance test: the built runtime image bundles cosign 3.1.1 in /usr/local/bin/.
 
 Requirements traceability:
-    CHART-04 (Phase 4): cosign must be present in the runtime image to support
+    Cosign must be present in the runtime image to support
     ``CHART_VERIFY=true`` inside the container.
 
 Skip condition:

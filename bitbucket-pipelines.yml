@@ -1,4 +1,4 @@
-# Phase 6 / CI-04 — Bitbucket Pipeline thin stub.
+# Bitbucket Pipeline thin stub.
 #
 # GitHub Actions (.github/workflows/release.yml) is the source-of-truth for image
 # builds, signing, SBOMs, SLSA provenance, and publishing to GHCR. This file
@@ -11,7 +11,7 @@
 #
 # The v1.x build+push pipeline (which used Docker Hub credentials via the Bitbucket pipe
 # release helper) has been removed. Docker Hub is frozen at v1.3.0
-# (MIG-01 / CONTEXT D10). v2.x lives at ghcr.io/yves-vogl/aws-eks-helm-deploy.
+# v2.x lives at ghcr.io/yves-vogl/aws-eks-helm-deploy.
 
 image: python:3.13-slim-bookworm
 

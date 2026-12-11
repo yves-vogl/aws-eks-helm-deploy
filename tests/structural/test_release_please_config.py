@@ -1,4 +1,4 @@
-"""Structural tests for `.release-please-config.json` schema (Phase 6 / CI-02 / CONTEXT D1)."""
+"""Structural tests for `.release-please-config.json` schema."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def test_release_please_config_is_valid_json() -> None:
 
 
 def test_config_has_required_keys(config: dict[str, Any]) -> None:
-    """Config must contain all required top-level keys (D1 contract)."""
+    """Config must contain all required top-level keys."""
     missing = REQUIRED_KEYS - set(config.keys())
     assert not missing, f"Missing required keys in .release-please-config.json: {missing}"
 
@@ -87,7 +87,7 @@ def test_config_declares_root_package(config: dict[str, Any]) -> None:
 
 
 def test_package_has_required_keys(package: dict[str, Any]) -> None:
-    """The root package carries the per-package release options (D1)."""
+    """The root package carries the per-package release options."""
     missing = REQUIRED_PACKAGE_KEYS - set(package)
     assert not missing, f"Missing keys in packages['.']: {missing}"
 
@@ -99,12 +99,12 @@ def test_tag_format_is_v_prefixed_without_component(package: dict[str, Any]) -> 
 
 
 def test_release_type_is_python(package: dict[str, Any]) -> None:
-    """release-type must be 'python' so release-please updates pyproject.toml (D1)."""
+    """release-type must be 'python' so release-please updates pyproject.toml."""
     assert package["release-type"] == "python"
 
 
 def test_package_name_is_aws_eks_helm_deploy(package: dict[str, Any]) -> None:
-    """package-name must match the distribution name (D1)."""
+    """package-name must match the distribution name."""
     assert package["package-name"] == "aws-eks-helm-deploy"
 
 

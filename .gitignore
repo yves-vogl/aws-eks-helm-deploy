@@ -42,7 +42,7 @@ id_ed25519.*
 .aws/config
 .trivyignore.bare
 
-# mkdocs build output (Phase 7)
+# mkdocs build output
 site/
 
 # v1 frozen-snapshot source — generated on demand by the maintainer per
