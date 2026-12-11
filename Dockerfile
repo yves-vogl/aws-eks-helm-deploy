@@ -11,15 +11,16 @@ ARG COSIGN_VERSION=3.1.6
 # patch bump and triggers a fresh image publish.
 # Resolve via: docker buildx imagetools inspect <image>:<tag>
 ARG PYTHON_BASE_DIGEST=sha256:05b95397cac02b060ff1251afaa78087d92d7034369afbc8eb765631cada8257
-ARG DEBIAN_BASE_DIGEST=sha256:96e378d7e6531ac9a15ad505478fcc2e69f371b10f5cdf87857c4b8188404716
 # golang:1.27.5-bookworm (buildpack-deps:bookworm-scm base — ships git, so no
 # extra apt-get is needed in the go-source-build stage below).
+# ghcr.io/astral-sh/uv:${UV_VERSION} multi-arch index digest.
+ARG UV_BASE_DIGEST=sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946
 ARG GOLANG_BASE_DIGEST=sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 
 # ── Stage 0: uv binary source ────────────────────────────────────────────────
 # Named stage required: Docker does not support ARG interpolation in COPY --from
 # when referencing an external image directly (only stage names are interpolated).
-FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv-source
+FROM ghcr.io/astral-sh/uv:${UV_VERSION}@${UV_BASE_DIGEST} AS uv-source
 
 # ── Stage 1: Python dependency builder ───────────────────────────────────────
 FROM python:${PYTHON_VERSION}-slim-bookworm@${PYTHON_BASE_DIGEST} AS builder

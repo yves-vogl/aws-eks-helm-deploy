@@ -214,10 +214,9 @@ jobs:
           # contexts for test ergonomics and are NEVER deployed to a cluster.
           # Production chart consumers are responsible for their own k8s
           # securityContext hardening; the pipe itself just helm-upgrades.
-          # `test/acceptance` holds the chart fixture (KSV-0014/KSV-0118 findings);
           # `tests/fixtures` holds Python fixtures; `.planning` holds threat-model
           # walkthroughs that may quote loose example contexts.
-          skip-dirs: test/acceptance,tests/fixtures,.planning
+          skip-dirs: tests/fixtures,.planning
 
       - name: Run Trivy secret scan (filesystem)
         # skip-dirs excludes:
