@@ -22,7 +22,9 @@ Mocking strategy (per 02-PLAN-CHECK Warning 3):
 
 from __future__ import annotations
 
+import urllib.parse
 from datetime import datetime
+from typing import Any
 from unittest.mock import MagicMock
 
 import boto3
@@ -77,10 +79,10 @@ def _make_strategy(
 
 
 @pytest.mark.unit
-def test_assume_role_uses_regional_sts_endpoint(
+def test_assume_role_sts_client_has_no_endpoint_url_override(
     mocker: pytest.fixture,  # type: ignore[type-arg]
 ) -> None:
-    """STS client is constructed with the regional endpoint_url, not the global one.
+    """STS client gets no endpoint_url, so botocore resolves the endpoint per partition.
 
     Pattern 1: patch boto3.session.Session.client to capture kwargs; inject a
     synthetic MagicMock STS client. Do NOT combine with @mock_aws.
@@ -93,26 +95,37 @@ def test_assume_role_uses_regional_sts_endpoint(
 
     mock_client.assert_called_once()
     _, kwargs = mock_client.call_args
-    assert kwargs["endpoint_url"] == f"https://sts.{_REGION}.amazonaws.com"
+    assert "endpoint_url" not in kwargs
 
 
 @pytest.mark.unit
-def test_assume_role_uses_supplied_region_in_endpoint(
-    mocker: pytest.fixture,  # type: ignore[type-arg]
-) -> None:
-    """endpoint_url contains the constructor-supplied region (not hardcoded).
+@pytest.mark.parametrize(
+    ("region", "host"),
+    [
+        ("us-west-2", "sts.us-west-2.amazonaws.com"),
+        ("cn-north-1", "sts.cn-north-1.amazonaws.com.cn"),
+        ("us-gov-west-1", "sts.us-gov-west-1.amazonaws.com"),
+    ],
+)
+def test_assume_role_endpoint_follows_region_and_partition(region: str, host: str) -> None:
+    """The real botocore client resolves the regional STS host, including aws-cn."""
+    captured: dict[str, str] = {}
 
-    Pattern 1: same approach with a different region to prove the string is dynamic.
-    """
-    region = "us-west-2"
-    mock_sts = MagicMock()
-    mock_sts.assume_role.return_value = _SYNTHETIC_STS_RESPONSE
-    mock_client = mocker.patch.object(boto3.session.Session, "client", return_value=mock_sts)
+    class _Stop(Exception):  # noqa: N818 — test sentinel
+        pass
 
-    _make_strategy(region=region).get_credentials()
+    def _capture(request: Any, **_: Any) -> None:
+        captured["url"] = request.url
+        raise _Stop
 
-    _, kwargs = mock_client.call_args
-    assert "us-west-2" in kwargs["endpoint_url"]
+    session = boto3.session.Session(
+        region_name=region, aws_access_key_id="AKIAEXAMPLE", aws_secret_access_key="x"
+    )
+    client = session.client("sts")
+    client.meta.events.register("before-send.sts.AssumeRole", _capture)
+    with pytest.raises(_Stop):
+        client.assume_role(RoleArn=_ROLE_ARN, RoleSessionName=_SESSION_NAME)
+    assert urllib.parse.urlparse(captured["url"]).hostname == host
 
 
 @pytest.mark.unit

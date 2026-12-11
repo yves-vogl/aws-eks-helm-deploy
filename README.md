@@ -66,8 +66,8 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 | --- | --- | --- |
 | `CLUSTER_NAME` | none | Required. EKS cluster name. |
 | `CHART` | none | Required for `upgrade` and `diff`. A path (relative paths resolve against the working directory), `repo://<repo>/<chart>` or `oci://<registry>/<path>`. |
-| `RELEASE_NAME` | none | Required for every action. There is no default. |
-| `NAMESPACE` | `default` | Target namespace. |
+| `RELEASE_NAME` | none | Required for every action. There is no default. A Helm release name: lowercase letters, digits, `-` and `.`, starting and ending with a letter or digit, at most 53 characters. |
+| `NAMESPACE` | `default` | Target namespace. A Kubernetes DNS-1123 label: lowercase letters, digits and `-`, at most 63 characters. |
 | `AWS_REGION` | `eu-central-1` | Region of the cluster. |
 | `ACTION` | `upgrade` | `upgrade`, `diff` or `rollback`. |
 | `REPO_URL` | none | Required for `repo://` charts. |
@@ -76,7 +76,7 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 | `VALUES` | empty | Comma-separated values files, passed as `--values`. |
 | `CREATE_NAMESPACE` | `false` | Adds `--create-namespace` to `helm upgrade`. |
 | `WAIT` | `false` | Adds `--wait` to `helm upgrade`. |
-| `TIMEOUT` | `600s` | Passed to helm as `--timeout`. |
+| `TIMEOUT` | `600s` | Passed to helm as `--timeout`. Hours, minutes and seconds only, such as `600s`, `10m` or `1h30m`. |
 | `HISTORY_MAX` | unset | Passed as `--history-max`; `0` means unlimited. Omitted when unset. |
 | `SAFE_UPGRADE` | `false` | Adds `--wait --rollback-on-failure --description pipe:safe-upgrade`. |
 | `REVISION` | none | Required for `ACTION=rollback`; must be 1 or higher. |
@@ -87,7 +87,7 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 | `LOG_FORMAT` | `human` | `human` or `json`. Logs go to stderr. |
 | `DEBUG` | `false` | Debug-level logging. |
 
-`CLUSTER_NAME`, `CHART` and `RELEASE_NAME` are checked when an action starts, so the generated reference lists them as optional.
+`CLUSTER_NAME`, `CHART` and `RELEASE_NAME` are checked when an action starts, so the generated reference lists them as optional. A value that breaks the format rules above, or an invalid `SESSION_NAME`, ends the pipe with exit code 1 at startup.
 
 Private OCI registries use `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`. With `CHART_VERIFY=true` the pipe pulls the chart, then verifies the pulled digest with cosign and installs the chart only if verification passes. This requires an `oci://` chart plus `CHART_VERIFY_CERTIFICATE_IDENTITY` and `CHART_VERIFY_CERTIFICATE_OIDC_ISSUER`; otherwise the pipe exits with code 1 at startup.
 
@@ -105,7 +105,7 @@ Bitbucket OIDC and static keys are alternatives. If `AWS_ACCESS_KEY_ID` and `AWS
 | --- | --- |
 | OIDC | `oidc: true` on the step, plus `OIDC_AUDIENCE` (`ari:cloud:bitbucket::workspace/<UUID>`) and `ROLE_ARN`. Both are required when a token is present. |
 | Static keys | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optionally `AWS_SESSION_TOKEN`. Store them as secured Bitbucket variables. |
-| Static keys, then assume a role | The static keys plus `ROLE_ARN`, optionally `SESSION_NAME`. |
+| Static keys, then assume a role | The static keys plus `ROLE_ARN`, optionally `SESSION_NAME` (2 to 64 characters from `A-Z a-z 0-9 _ + = , . @ -`). |
 
 Setup instructions and the trust policy are in the [OIDC setup guide](https://yves-vogl.github.io/aws-eks-helm-deploy/latest/guides/oidc-setup/).
 

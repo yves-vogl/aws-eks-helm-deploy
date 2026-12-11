@@ -16,7 +16,7 @@ Rationale:
 
 Security notes (STRIDE T-02-03-01 through T-02-03-04):
     - Error messages include only AWS-side Code + Message (never credential values).
-    - endpoint_url is hardcoded to the regional STS endpoint — no global-endpoint fallback.
+    - botocore resolves the STS endpoint from the region (regional by default, per partition).
     - RoleSessionName is taken verbatim from the constructor
       (Plan 02-04 enforces length/char limits).
     - RoleArn unauthorised? → ClientError → AuthenticationError (AWS trust-policy controls access).
@@ -59,7 +59,7 @@ class AssumeRoleStrategy:
             Callers (Plan 02-04) are responsible for enforcing the AWS 64-char
             limit and the ``[\\w+=,.@-]+`` character constraint.
         region: AWS region for the regional STS endpoint
-            (e.g. ``eu-central-1``). Determines ``endpoint_url``.
+            (e.g. ``eu-central-1``). Selects the regional STS endpoint.
     """
 
     def __init__(
@@ -99,7 +99,6 @@ class AssumeRoleStrategy:
 
         sts = session.client(
             "sts",
-            endpoint_url=f"https://sts.{self._region}.amazonaws.com",
             config=botocore.config.Config(
                 retries={"max_attempts": 3, "mode": "standard"},
             ),

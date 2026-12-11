@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from pydantic import ValidationError
 
 from aws_eks_helm_deploy.auth import _derive_session_name, select_strategy
 from aws_eks_helm_deploy.auth.assume_role import AssumeRoleStrategy
@@ -174,21 +175,6 @@ def test_derive_session_name_explicit_session_name_honored(
 
 
 @pytest.mark.unit
-def test_derive_session_name_explicit_session_name_truncated_to_64(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """SESSION_NAME longer than 64 chars is truncated to exactly 64 chars."""
-    long_name = "a" * 80
-    monkeypatch.setenv("SESSION_NAME", long_name)
-
-    settings = Settings()
-    name = _derive_session_name(settings)
-
-    assert len(name) == 64
-    assert name == "a" * 64
-
-
-@pytest.mark.unit
 def test_derive_session_name_bitbucket_pipeline_uuid_used_when_default(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -251,13 +237,8 @@ def test_derive_session_name_uuid_fallback(
 def test_derive_session_name_truncated_to_64_chars(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """All four derivation paths produce names <= 64 characters."""
+    """The derived (non-explicit) paths produce names <= 64 characters."""
     settings = Settings()
-
-    # Path 1: explicit (long) name
-    monkeypatch.setenv("SESSION_NAME", "a" * 80)
-    assert len(_derive_session_name(settings)) <= 64
-    monkeypatch.delenv("SESSION_NAME", raising=False)
 
     # Path 2: pipeline UUID (long)
     monkeypatch.setenv("BITBUCKET_PIPELINE_UUID", "{" + "x" * 60 + "}")
@@ -305,26 +286,36 @@ def test_derive_session_name_matches_iam_pattern(
 
 
 @pytest.mark.unit
-def test_derive_session_name_explicit_session_name_invalid_chars_falls_through_to_uuid(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("bad", ["has spaces here", "a", "a" * 65, "semi;colon", "ünicode"])
+def test_invalid_explicit_session_name_fails_at_startup(
+    monkeypatch: pytest.MonkeyPatch, bad: str
 ) -> None:
-    """SESSION_NAME with invalid IAM characters silently falls through to UUID fallback.
+    """An explicit SESSION_NAME outside [\\w+=,.@-]{2,64} is rejected by Settings."""
+    monkeypatch.setenv("SESSION_NAME", bad)
 
-    Design choice: graceful degradation, not an error. The consumer's custom name is
-    replaced with a UUID-based name without raising an exception. This avoids breaking
-    runs in environments where SESSION_NAME might contain shell-expanded values with
-    spaces or other problematic chars.
+    with pytest.raises(ValidationError, match="SESSION_NAME"):
+        Settings()
 
-    Re-evaluation hook: Phase 2.1 could elevate this to a ConfigurationError if
-    consumer-supplied invalid SESSION_NAME values turn out to be a real problem.
-    """
-    monkeypatch.setenv("SESSION_NAME", "has spaces here")  # invalid: spaces not in IAM pattern
-    monkeypatch.delenv("BITBUCKET_PIPELINE_UUID", raising=False)
-    monkeypatch.delenv("BITBUCKET_BUILD_NUMBER", raising=False)
 
-    settings = Settings()
-    name = _derive_session_name(settings)
+@pytest.mark.unit
+@pytest.mark.parametrize("good", ["ab", "a" * 64, "my.session+1=x,y@z-_"])
+def test_valid_explicit_session_name_is_used_verbatim(
+    monkeypatch: pytest.MonkeyPatch, good: str
+) -> None:
+    """Boundary lengths and the full allowed character set are accepted unchanged."""
+    monkeypatch.setenv("SESSION_NAME", good)
 
-    # Must NOT contain spaces (fell through to UUID)
-    assert " " not in name
-    assert name.startswith("aws-eks-helm-deploy-")
+    assert _derive_session_name(Settings()) == good
+
+
+@pytest.mark.unit
+def test_select_strategy_unwraps_secret_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SecretStr key material reaches the strategy as plain strings."""
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAEXAMPLE")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "sekret-value")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "token-value")
+
+    creds = select_strategy(Settings()).get_credentials()
+
+    assert creds.secret_access_key == "sekret-value"  # noqa: S105
+    assert creds.session_token == "token-value"  # noqa: S105

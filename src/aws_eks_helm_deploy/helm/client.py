@@ -35,15 +35,16 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 import pathlib
 import re
 import subprocess
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Final
 
+from aws_eks_helm_deploy.duration import parse_duration
 from aws_eks_helm_deploy.errors import ChartResolutionError, HelmExecutionError, HelmTimeoutError
 from aws_eks_helm_deploy.helm.redact import redact_helm_output
+from aws_eks_helm_deploy.subprocess_env import scrubbed_environ
 
 if TYPE_CHECKING:
     from aws_eks_helm_deploy.chart.base import ResolvedChart
@@ -80,33 +81,6 @@ __all__: list[str] = ["HelmClient", "HelmResult", "HelmRevision", "SAFE_UPGRADE_
 # ---------------------------------------------------------------------------
 # Private helpers
 # ---------------------------------------------------------------------------
-
-
-def _parse_timeout(s: str) -> int:
-    """Parse a Go-duration string into total seconds.
-
-    Supported formats: ``"600s"``, ``"10m"``, ``"1h"``, ``"5m30s"``, ``"1h30m"``.
-
-    Args:
-        s: Go-duration string such as ``"600s"`` or ``"5m30s"``.
-
-    Returns:
-        Total seconds as an integer.
-
-    Raises:
-        ValueError: If the string does not match a valid Go-duration pattern or
-            resolves to zero duration (empty string).
-    """
-    m = re.fullmatch(r"((?P<h>\d+)h)?((?P<m>\d+)m)?((?P<s>\d+)s)?", s)
-    if m is None or not any(m.group(k) for k in ("h", "m", "s")):
-        raise ValueError(f"invalid timeout: {s!r}")
-    h = int(m.group("h") or 0)
-    mins = int(m.group("m") or 0)
-    secs = int(m.group("s") or 0)
-    total = h * 3600 + mins * 60 + secs
-    if total == 0:
-        raise ValueError(f"invalid timeout: {s!r}")
-    return total
 
 
 def _truncate_stderr(s: str) -> str:
@@ -215,7 +189,7 @@ class HelmClient:
                 text=True,
                 timeout=timeout_seconds,
                 check=False,
-                env=os.environ.copy(),
+                env=scrubbed_environ(),
             )
         except subprocess.TimeoutExpired as exc:
             partial_stderr = ""
@@ -404,7 +378,7 @@ class HelmClient:
             wait=wait,
             create_namespace=create_namespace,
         )
-        timeout_seconds = _parse_timeout(timeout)
+        timeout_seconds = parse_duration(timeout)
         result = self._run_helm(argv, timeout_seconds, "upgrade")
 
         truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
@@ -436,7 +410,7 @@ class HelmClient:
         Args:
             release: Helm release name.
             namespace: Kubernetes namespace.
-            timeout: Go-duration string parsed by ``_parse_timeout``.
+            timeout: Go-duration string parsed by ``parse_duration``.
 
         Returns:
             List of ``HelmRevision`` records ordered by revision (ascending,
@@ -459,7 +433,7 @@ class HelmClient:
             "--kubeconfig",
             str(self._kubeconfig_path),
         ]
-        result = self._run_helm(argv, _parse_timeout(timeout), "history")
+        result = self._run_helm(argv, parse_duration(timeout), "history")
         if result.returncode != 0:
             truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
             raise HelmExecutionError(
@@ -509,7 +483,7 @@ class HelmClient:
                 ``["--values", path]`` in order (last-wins semantics).
             set_args: List of ``"key=value"`` strings; each produces
                 ``["--set-string", "key=value"]`` (Pitfall 4 / RESEARCH G).
-            timeout: Go-duration string passed to ``_parse_timeout``
+            timeout: Go-duration string passed to ``parse_duration``
                 (e.g. ``"600s"`` or ``"10m"``).
 
         Returns:
@@ -527,7 +501,7 @@ class HelmClient:
             set_args,
             set_json_args=set_json_args,
         )
-        timeout_seconds = _parse_timeout(timeout)
+        timeout_seconds = parse_duration(timeout)
         result = self._run_helm(argv, timeout_seconds, "diff")
 
         if result.returncode != 0:
@@ -572,7 +546,7 @@ class HelmClient:
             HelmExecutionError: also raised when helm could not be started (``OSError``).
         """
         argv = self._build_rollback_argv(release, revision, namespace)
-        timeout_seconds = _parse_timeout(timeout)
+        timeout_seconds = parse_duration(timeout)
         result = self._run_helm(argv, timeout_seconds, "rollback")
 
         if result.returncode != 0:
@@ -774,7 +748,7 @@ class HelmClient:
                 capture_output=True,
                 text=True,
                 check=False,
-                env=env,
+                env=scrubbed_environ(env),
                 timeout=timeout,
             )
         except subprocess.TimeoutExpired as exc:
@@ -892,7 +866,7 @@ class HelmClient:
                 capture_output=True,
                 text=True,
                 check=False,
-                env=env,
+                env=scrubbed_environ(env),
                 timeout=60,
             )
         except subprocess.TimeoutExpired as exc:

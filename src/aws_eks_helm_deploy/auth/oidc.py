@@ -99,7 +99,6 @@ class OidcWebIdentityStrategy:
         session = boto3.session.Session(region_name=self._region)
         sts = session.client(
             "sts",
-            endpoint_url=f"https://sts.{self._region}.amazonaws.com",
             config=botocore.config.Config(
                 retries={"max_attempts": 3, "mode": "standard"},
                 signature_version=UNSIGNED,

@@ -25,7 +25,6 @@ from aws_eks_helm_deploy.helm.client import (
     TRUNCATION_MARKER,
     HelmClient,
     HelmRevision,
-    _parse_timeout,
 )
 
 _PATCH_TARGET = "aws_eks_helm_deploy.helm.client.subprocess.run"
@@ -267,55 +266,6 @@ def test_upgrade_install_passes_env_os_environ_copy(
     assert isinstance(env_passed, dict)
     assert "MY_TEST_VAR" in env_passed
     assert env_passed["MY_TEST_VAR"] == "testvalue42"
-
-
-# ---------------------------------------------------------------------------
-# _parse_timeout helper
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-def test_parse_timeout_seconds_only() -> None:
-    assert _parse_timeout("600s") == 600
-
-
-@pytest.mark.unit
-def test_parse_timeout_minutes_only() -> None:
-    assert _parse_timeout("10m") == 600
-
-
-@pytest.mark.unit
-def test_parse_timeout_hours_only() -> None:
-    assert _parse_timeout("1h") == 3600
-
-
-@pytest.mark.unit
-def test_parse_timeout_combined() -> None:
-    assert _parse_timeout("5m30s") == 330
-
-
-@pytest.mark.unit
-def test_parse_timeout_hours_minutes() -> None:
-    assert _parse_timeout("1h30m") == 5400
-
-
-@pytest.mark.unit
-def test_parse_timeout_invalid_raises_value_error() -> None:
-    with pytest.raises(ValueError, match="invalid timeout"):
-        _parse_timeout("garbage")
-
-
-@pytest.mark.unit
-def test_parse_timeout_empty_raises_value_error() -> None:
-    with pytest.raises(ValueError, match="invalid timeout"):
-        _parse_timeout("")
-
-
-@pytest.mark.unit
-def test_parse_timeout_zero_raises_value_error() -> None:
-    """A duration that sums to zero seconds is invalid (e.g. "0s")."""
-    with pytest.raises(ValueError, match="invalid timeout"):
-        _parse_timeout("0s")
 
 
 # ---------------------------------------------------------------------------

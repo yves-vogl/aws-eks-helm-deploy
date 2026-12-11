@@ -44,7 +44,6 @@ Public exports (importable from aws_eks_helm_deploy.auth):
 from __future__ import annotations
 
 import os
-import re
 import uuid
 from typing import TYPE_CHECKING, Final
 
@@ -54,6 +53,7 @@ from aws_eks_helm_deploy.auth.oidc import OidcWebIdentityStrategy
 from aws_eks_helm_deploy.auth.static_keys import StaticKeysStrategy
 from aws_eks_helm_deploy.errors import ConfigurationError
 from aws_eks_helm_deploy.logging import get_logger
+from aws_eks_helm_deploy.settings import DEFAULT_SESSION_NAME
 
 if TYPE_CHECKING:
     from aws_eks_helm_deploy.settings import Settings
@@ -73,18 +73,8 @@ __all__: list[str] = [
 # Module-level constants
 # ---------------------------------------------------------------------------
 
-_DEFAULT_SESSION_NAME: Final[str] = "BitbucketPipe"
-"""Sentinel matching the default in Settings.session_name.
-
-When session_name equals this value, _derive_session_name() assumes the consumer
-did NOT explicitly set SESSION_NAME and falls through to the Bitbucket / UUID chain.
-"""
-
 _SESSION_NAME_MAX_LEN: Final[int] = 64
 """AWS IAM RoleSessionName hard limit (characters)."""
-
-_SESSION_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"[\w+=,.@-]+")
-"""AWS IAM character class for RoleSessionName: [\\w+=,.@-]+."""
 
 
 # ---------------------------------------------------------------------------
@@ -95,15 +85,13 @@ _SESSION_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"[\w+=,.@-]+")
 def _derive_session_name(settings: Settings) -> str:
     """Derive a RoleSessionName that satisfies AWS IAM constraints.
 
-    Four-step fallback chain:
-    1. Consumer explicitly set SESSION_NAME (differs from default) → honor it,
-       enforce 64-char limit. If the value does not match the IAM pattern
-       ([\\w+=,.@-]+) it silently falls through to step 4 (UUID).
-    2. BITBUCKET_PIPELINE_UUID env var is set → strip surrounding braces,
-       prepend "aws-eks-helm-deploy-", truncate to 64 chars.
-    3. BITBUCKET_BUILD_NUMBER env var is set → prepend "aws-eks-helm-deploy-",
-       truncate to 64 chars.
-    4. UUID4 fallback → f"aws-eks-helm-deploy-{uuid.uuid4()}", truncated to 64 chars.
+    Fallback chain, first match wins:
+    1. SESSION_NAME was set explicitly (differs from the default) -> use it as-is.
+       ``Settings`` has already validated it against the AWS pattern and length.
+    2. BITBUCKET_PIPELINE_UUID is set -> strip surrounding braces and prepend
+       "aws-eks-helm-deploy-", truncated to 64 chars.
+    3. BITBUCKET_BUILD_NUMBER is set -> prepend "aws-eks-helm-deploy-", truncated to 64 chars.
+    4. Otherwise "aws-eks-helm-deploy-<uuid4>", truncated to 64 chars.
 
     NOTE: Reading os.environ for BITBUCKET_PIPELINE_UUID and BITBUCKET_BUILD_NUMBER
     is a documented deviation from the "no os.environ outside settings.py" rule.
@@ -114,12 +102,9 @@ def _derive_session_name(settings: Settings) -> str:
       - len(name) <= 64
       - re.fullmatch(r"[\\w+=,.@-]+", name) is not None
     """
-    # Step 1: consumer explicitly set SESSION_NAME
-    if settings.session_name != _DEFAULT_SESSION_NAME:
-        candidate = settings.session_name[:_SESSION_NAME_MAX_LEN]
-        if _SESSION_NAME_PATTERN.fullmatch(candidate):
-            return candidate
-        # Invalid chars → fall through to UUID (step 4)
+    # Step 1: consumer explicitly set SESSION_NAME (validated by Settings)
+    if settings.session_name != DEFAULT_SESSION_NAME:
+        return settings.session_name
 
     # Step 2: Bitbucket pipeline UUID (platform-supplied, not consumer-controlled)
     pipeline_uuid = os.environ.get("BITBUCKET_PIPELINE_UUID")
@@ -185,8 +170,8 @@ def select_strategy(settings: Settings) -> AuthStrategy:
             )
         base: AuthStrategy = StaticKeysStrategy(
             settings.aws_access_key_id,
-            settings.aws_secret_access_key,
-            settings.aws_session_token,  # may be None
+            settings.aws_secret_access_key.get_secret_value(),
+            settings.aws_session_token.get_secret_value() if settings.aws_session_token else None,
         )
         if settings.role_arn:
             session_name = _derive_session_name(settings)
