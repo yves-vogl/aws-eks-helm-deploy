@@ -1360,6 +1360,11 @@ sources, the <code>diff</code> and <code>rollback</code> actions, and structured
 <td>Comma-separated (a JSON array also works)</td>
 </tr>
 <tr>
+<td><code>SET</code> value types</td>
+<td>Passed with <code>--set</code>: <code>true</code>, <code>false</code> and numbers keep their type</td>
+<td>Passed with <code>--set-string</code>: every value is a string</td>
+</tr>
+<tr>
 <td>Image registry</td>
 <td><code>docker.io/yvogl/aws-eks-helm-deploy:1.x</code></td>
 <td><code>ghcr.io/yves-vogl/aws-eks-helm-deploy</code></td>
@@ -1477,18 +1482,27 @@ does not rewrite old values. See <code>before.yml</code> and <code>after.yml</co
 <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/tree/main/examples/migration-v1-to-v2"><code>examples/migration-v1-to-v2/</code></a>.</p>
 </div>
 <div class="highlight"><pre><span></span><code><span class="c1"># v1.x: space-separated</span>
-<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=v1.2.3</span><span class="nv"> </span><span class="s">replicaCount=3</span><span class="nv"> </span><span class="s">ingress.enabled=true"</span>
+<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=v1.2.3</span><span class="nv"> </span><span class="s">podLabels.team=platform"</span>
 <span class="nt">VALUES</span><span class="p">:</span><span class="w"> </span><span class="s">"values-production.yaml</span><span class="nv"> </span><span class="s">values-secrets.yaml"</span>
 
 <span class="c1"># v2 and later: comma-separated</span>
-<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=v1.2.3,replicaCount=3,ingress.enabled=true"</span>
+<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=v1.2.3,podLabels.team=platform"</span>
 <span class="nt">VALUES</span><span class="p">:</span><span class="w"> </span><span class="s">"values-production.yaml,values-secrets.yaml"</span>
 
 <span class="c1"># v2 and later: JSON array</span>
-<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">'["image.tag=v1.2.3","replicaCount=3"]'</span>
+<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">'["image.tag=v1.2.3","podLabels.team=platform"]'</span>
 </code></pre></div>
 <p>An empty string gives an empty list. <code>SET</code> entries are passed to helm with <code>--set-string</code>,
 <code>VALUES</code> entries with <code>--values</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">SET values are strings</p>
+<p>v1.x passed <code>SET</code> with <code>--set</code>, which turns <code>true</code>, <code>false</code> and numbers into typed values.
+v2 and later pass <code>--set-string</code>, so every value stays a string. <code>ingress.enabled=false</code>
+becomes the string <code>"false"</code>, and <code>{{ if .Values.ingress.enabled }}</code> treats any non-empty
+string as true, so the ingress is rendered. Numbers become strings too, which breaks
+comparisons such as <code>gt .Values.replicaCount 1</code>. Move booleans and numbers from <code>SET</code> into a
+values file and pass it with <code>VALUES</code>.</p>
+</div>
 <p>If <code>SET</code> or <code>VALUES</code> is set to anything non-empty, the pipe logs a reminder at startup,
 whatever the syntax:</p>
 <div class="highlight"><pre><span></span><code>WARN  mig.v1_env_var_detected  name="SET"
