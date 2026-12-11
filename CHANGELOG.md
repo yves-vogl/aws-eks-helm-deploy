@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.0.1](https://github.com/yves-vogl/aws-eks-helm-deploy/compare/v3.0.0...v3.0.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **chart:** verify the pulled chart digest with cosign before installing it ([#140](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/140)) ([c4324b0](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/c4324b01af6af996f0bd4d38508bc4eb7445e98d)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **ci:** let release-please open release PRs and trigger the release pipeline ([#136](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/136)) ([408a379](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/408a379550b4494ab955ea56c2a36ed8d9955b16)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **cli:** return typed exit codes and log unexpected tracebacks ([#131](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/131)) ([59a3e5e](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/59a3e5edd9ab6948991e28a27cd1c23eb6c264ca)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **deps:** relock for current advisories and catch lockfile drift in CI ([#130](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/130)) ([8b48f4f](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/8b48f4f346a447426525e05bdf3885d3b8608dfe)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **deps:** upgrade gitpython to 3.1.62 for PYSEC-2026-3785..3788 ([#108](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/108)) ([08a368e](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/08a368e054cf371bf53a2ccadd1b7d06f72d005b))
+* **helm:** pass WAIT and CREATE_NAMESPACE, fail diff on helm-diff errors ([#138](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/138)) ([7980f19](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/7980f19a89783f63e45db82778881deab6533a3b)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **image:** patch klauspost/compress in the cosign build (CVE-2026-116591) ([#137](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/137)) ([e13dfb9](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/e13dfb9e358950c18ba7807aa6ae2980ab4bf816)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **release:** bump only the image tag in pipe.yml and keep the dev version fallback ([#143](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/143)) ([57a5b63](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/57a5b6378b5fb887610b17b2672d5839ee03bd5c)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **release:** bump the project version in uv.lock with the release ([#146](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/146)) ([9a3be7e](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/9a3be7e0da14a6e7e6529b48e96674c99012f8f0)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **sec:** close pip-audit and trivy-image CVE gate failures ([#102](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/102)) ([c22789b](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/c22789b4fa23193ac85e6d746558162d7b046c37))
+* **settings:** validate helm-bound inputs and keep secrets out of subprocesses ([#144](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/144)) ([7b408e1](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/7b408e1a4d535ac089c37599b891df6c1a0e8b1a)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **test:** assert SHA-pin shape, not specific SHA values, in structural tests ([#103](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/103)) ([160bb38](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/160bb382c8bb4f47818ff79b83ffb17282025761))
+
+
+### Documentation
+
+* correct claims against the code and remove filler ([#141](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/141)) ([0764af3](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/0764af3b0cbc41c090d59c3aec885c9030d66f3c)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+* **src:** drop internal planning references from comments and docstrings ([#145](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/145)) ([048fd17](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/048fd17c60fec04d9f64e9c43d1c485073899326)), closes [#129](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/129)
+
 ## [3.0.0](https://github.com/yves-vogl/aws-eks-helm-deploy/compare/v2.1.0...v3.0.0) (2026-08)
 
 ### ⚠ BREAKING CHANGES
