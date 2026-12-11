@@ -216,3 +216,196 @@ def test_fuzz_no_secret_bytes_in_any_output(text: str) -> None:
     """No FUZZ_SECRET_VALUE_* substring appears in the redactor output for any permutation."""
     result = redact_helm_output(text)
     assert "FUZZ_SECRET_VALUE_" not in result
+
+
+# ---------------------------------------------------------------------------
+# helm-diff (unified diff) output
+# ---------------------------------------------------------------------------
+
+_CHANGED_DIFF = """\
+default, db-credentials, Secret (v1) has changed:
+  # Source: app/templates/secret.yaml
+  apiVersion: v1
+  kind: Secret
+  metadata:
+    name: db-credentials
+  type: Opaque
+  data:
+-   password: LUVBUl9PTEQ=
+-   username: LUVBUl9PTEQy
++   password: LUVBUl9ORVc=
++   username: LUVBUl9ORVcy
+"""
+
+
+def test_diff_changed_secret_is_redacted() -> None:
+    result = redact_helm_output(_CHANGED_DIFF)
+    assert "LUVBUl9" not in result
+    assert result == (
+        "default, db-credentials, Secret (v1) has changed:\n"
+        "  # Source: app/templates/secret.yaml\n"
+        "  apiVersion: v1\n"
+        "  kind: Secret\n"
+        "  metadata:\n"
+        "    name: db-credentials\n"
+        "  type: Opaque\n"
+        "  data:\n"
+        "-   <redacted>\n"
+        "+   <redacted>\n"
+    )
+
+
+def test_diff_added_secret_is_redacted() -> None:
+    text = (
+        "default, new-secret, Secret (v1) has been added:\n"
+        "+ # Source: app/templates/secret.yaml\n"
+        "+ apiVersion: v1\n"
+        "+ kind: Secret\n"
+        "+ data:\n"
+        "+   token: TkVXX1NFQ1JFVA==\n"
+    )
+    result = redact_helm_output(text)
+    assert "TkVXX1NFQ1JFVA" not in result
+    assert result.endswith("+ data:\n+   <redacted>\n")
+    assert "+ kind: Secret\n" in result
+
+
+def test_diff_removed_secret_is_redacted() -> None:
+    text = (
+        "default, old-secret, Secret (v1) has been removed:\n"
+        "- apiVersion: v1\n"
+        "- kind: Secret\n"
+        "- data:\n"
+        "-   token: T0xEX1NFQ1JFVA==\n"  # gitleaks:allow — base64 of "OLD_SECRET"
+    )
+    result = redact_helm_output(text)
+    assert "T0xEX1NFQ1JFVA" not in result
+    assert result.endswith("- data:\n-   <redacted>\n")
+
+
+def test_diff_secret_with_stringdata_and_data() -> None:
+    text = (
+        ", cluster-secret, Secret (v1) has changed:\n"
+        "  stringData:\n"
+        "+   api-key: plaintext-new\n"
+        "-   api-key: plaintext-old\n"
+        "  data:\n"
+        "    cert: Q0VSVA==\n"
+        "  type: Opaque\n"
+    )
+    result = redact_helm_output(text)
+    assert "plaintext" not in result
+    assert "Q0VSVA" not in result
+    assert result == (
+        ", cluster-secret, Secret (v1) has changed:\n"
+        "  stringData:\n"
+        "+   <redacted>\n"
+        "-   <redacted>\n"
+        "  data:\n"
+        "    <redacted>\n"
+        "  type: Opaque\n"
+    )
+
+
+def test_diff_mixed_configmap_untouched_and_secret_redacted() -> None:
+    text = (
+        "default, cfg, ConfigMap (v1) has changed:\n"
+        "  data:\n"
+        "-   LOG_LEVEL: info\n"
+        "+   LOG_LEVEL: debug\n"
+        "default, sec, Secret (v1) has changed:\n"
+        "  data:\n"
+        "-   pw: b2xk\n"
+        "+   pw: bmV3\n"
+        "default, cfg2, ConfigMap (v1) has been added:\n"
+        "+ data:\n"
+        "+   KEY: public\n"
+    )
+    result = redact_helm_output(text)
+    assert "LOG_LEVEL: info" in result
+    assert "LOG_LEVEL: debug" in result
+    assert "KEY: public" in result
+    assert "b2xk" not in result
+    assert "bmV3" not in result
+    assert result.count("<redacted>") == 2
+
+
+def test_diff_inline_and_block_scalar_values_are_redacted() -> None:
+    text = (
+        "ns, a, Secret (v1) has been added:\n"
+        "+ data: {pw: c2VjcmV0}\n"
+        "+ stringData: |\n"
+        "+   line-one-secret\n"
+        "+ \n"
+        "+   line-two-secret\n"
+        "+ type: Opaque\n"
+    )
+    result = redact_helm_output(text)
+    assert "c2VjcmV0" not in result
+    assert "line-" not in result
+    assert result == (
+        "ns, a, Secret (v1) has been added:\n"
+        "+ data: <redacted>\n"
+        "+ stringData: <redacted>\n"
+        "+ type: Opaque\n"
+    )
+
+
+def test_diff_trailing_blank_lines_and_ellipsis_are_kept() -> None:
+    text = (
+        "ns, a, Secret (v1) has changed:\n"
+        "  data:\n"
+        "-   pw: b2xk\n"
+        "\n"
+        "...\n"
+        "ns, b, Deployment (apps/v1) has changed:\n"
+        "  data:\n"
+        "-   pw: visible\n"
+    )
+    result = redact_helm_output(text)
+    assert "b2xk" not in result
+    assert result == (
+        "ns, a, Secret (v1) has changed:\n"
+        "  data:\n"
+        "-   <redacted>\n"
+        "\n"
+        "...\n"
+        "ns, b, Deployment (apps/v1) has changed:\n"
+        "  data:\n"
+        "-   pw: visible\n"
+    )
+
+
+def test_diff_empty_data_key_is_kept() -> None:
+    text = "ns, a, Secret (v1) has changed:\n  data:\n  type: Opaque\n"
+    assert redact_helm_output(text) == text
+
+
+def test_diff_prefixed_line_that_looks_like_a_header_is_content() -> None:
+    text = (
+        "ns, a, Secret (v1) has changed:\n"
+        "+ note: x, ConfigMap (v1) has changed:\n"
+        "+ data:\n"
+        "+   pw: c2VjcmV0\n"
+    )
+    result = redact_helm_output(text)
+    assert "c2VjcmV0" not in result
+
+
+def test_diff_secret_block_that_parses_as_yaml_is_still_redacted() -> None:
+    text = "ns, a, Secret (v1) has changed:\n  data:\n    pw: c2VjcmV0\n"
+    result = redact_helm_output(text)
+    assert "c2VjcmV0" not in result
+    assert "<redacted>" in result
+
+
+def test_non_yaml_non_diff_text_passes_through() -> None:
+    text = "Error: UPGRADE FAILED: data: {\n  weird: [\n"
+    assert redact_helm_output(text) == text
+
+
+def test_yaml_secret_path_still_works_with_diff_pass() -> None:
+    text = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: x\ndata:\n  pw: dGVzdA==\n"
+    result = redact_helm_output(text)
+    assert "dGVzdA" not in result
+    assert yaml.safe_load(result)["data"] == "<redacted>"
