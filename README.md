@@ -91,9 +91,9 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 
 Private OCI registries use `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`. With `CHART_VERIFY=true` the pipe pulls the chart, then verifies the pulled digest with cosign and installs the chart only if verification passes. This requires an `oci://` chart plus `CHART_VERIFY_CERTIFICATE_IDENTITY` and `CHART_VERIFY_CERTIFICATE_OIDC_ISSUER`; otherwise the pipe exits with code 1 at startup.
 
-`BITBUCKET_TOKEN` is sent as a Bearer token. Use a Bitbucket repository, project or workspace access token with pull-request write scope. App passwords are not used. The pipe also reads `BITBUCKET_PR_ID`, `BITBUCKET_WORKSPACE` and `BITBUCKET_REPO_SLUG`, which Bitbucket sets in pull-request builds. If the comment cannot be posted, the pipe logs a warning and the step still succeeds.
+`BITBUCKET_TOKEN` is sent as a Bearer token. Use a Bitbucket repository, project or workspace access token with pull-request write scope. App passwords are not used. The pipe also reads `BITBUCKET_PR_ID`, `BITBUCKET_WORKSPACE` and `BITBUCKET_REPO_SLUG`, which Bitbucket sets in pull-request builds. If the comment cannot be posted (HTTP error, timeout), the pipe logs a warning and the step still succeeds. A diff longer than 30,000 characters is cut and ends with `... (truncated)`.
 
-`ACTION=diff` fails if `helm diff` fails. It uses `--allow-unreleased`, so a release that does not exist yet can be diffed.
+`ACTION=diff` fails if `helm diff` fails. It uses `--allow-unreleased`, so a release that does not exist yet can be diffed. The output (log, PR comment) masks the `data` and `stringData` values of Secret resources only; values in other resources such as ConfigMaps are shown as they are.
 
 ---
 
