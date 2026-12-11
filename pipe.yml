@@ -1,5 +1,5 @@
 name: AWS EKS Helm Deploy
-image: ghcr.io/yves-vogl/aws-eks-helm-deploy:3.0.0 # x-release-please-version
+image: ghcr.io/yves-vogl/aws-eks-helm-deploy:3.0.1 # x-release-please-version
 category: Deployment
 description: Deploy Helm charts to AWS EKS
 repository: https://github.com/yves-vogl/aws-eks-helm-deploy
