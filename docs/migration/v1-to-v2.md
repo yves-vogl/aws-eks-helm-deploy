@@ -27,6 +27,7 @@ sources, the `diff` and `rollback` actions, and structured logging. v1.3.0 stays
 |--------|------|----|
 | `INJECT_BITBUCKET_METADATA` default | `bitbucket.*` values always injected | Opt-in; unset injects nothing |
 | `SET` / `VALUES` syntax | Space-separated | Comma-separated (a JSON array also works) |
+| `SET` value types | Passed with `--set`: `true`, `false` and numbers keep their type | Passed with `--set-string`: every value is a string |
 | Image registry | `docker.io/yvogl/aws-eks-helm-deploy:1.x` | `ghcr.io/yves-vogl/aws-eks-helm-deploy` |
 | AWS authentication | Static keys, optionally with `ROLE_ARN` | Same, plus OIDC through `BITBUCKET_STEP_OIDC_TOKEN` |
 | `NAMESPACE` default | `kube-public` (a bug) | `default` |
@@ -128,19 +129,27 @@ Without `INJECT_BITBUCKET_METADATA`, `helm get values` shows no `bitbucket.*` ke
 
 ```yaml
 # v1.x: space-separated
-SET: "image.tag=v1.2.3 replicaCount=3 ingress.enabled=true"
+SET: "image.tag=v1.2.3 podLabels.team=platform"
 VALUES: "values-production.yaml values-secrets.yaml"
 
 # v2 and later: comma-separated
-SET: "image.tag=v1.2.3,replicaCount=3,ingress.enabled=true"
+SET: "image.tag=v1.2.3,podLabels.team=platform"
 VALUES: "values-production.yaml,values-secrets.yaml"
 
 # v2 and later: JSON array
-SET: '["image.tag=v1.2.3","replicaCount=3"]'
+SET: '["image.tag=v1.2.3","podLabels.team=platform"]'
 ```
 
 An empty string gives an empty list. `SET` entries are passed to helm with `--set-string`,
 `VALUES` entries with `--values`.
+
+!!! warning "SET values are strings"
+    v1.x passed `SET` with `--set`, which turns `true`, `false` and numbers into typed values.
+    v2 and later pass `--set-string`, so every value stays a string. `ingress.enabled=false`
+    becomes the string `"false"`, and `{{ if .Values.ingress.enabled }}` treats any non-empty
+    string as true, so the ingress is rendered. Numbers become strings too, which breaks
+    comparisons such as `gt .Values.replicaCount 1`. Move booleans and numbers from `SET` into a
+    values file and pass it with `VALUES`.
 
 If `SET` or `VALUES` is set to anything non-empty, the pipe logs a reminder at startup,
 whatever the syntax:

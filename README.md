@@ -72,7 +72,7 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 | `ACTION` | `upgrade` | `upgrade`, `diff` or `rollback`. |
 | `REPO_URL` | none | Required for `repo://` charts. |
 | `CHART_VERSION` | none | Chart version for `repo://` and `oci://` charts. |
-| `SET` | empty | Comma-separated `key=value` list (or a JSON array), passed as `--set-string`. |
+| `SET` | empty | Comma-separated `key=value` list (or a JSON array), passed as `--set-string`, so every value is a string. `ingress.enabled=false` sets the string `"false"`, which a template `if` treats as true. Put booleans and numbers in a `VALUES` file. |
 | `VALUES` | empty | Comma-separated values files, passed as `--values`. |
 | `CREATE_NAMESPACE` | `false` | Adds `--create-namespace` to `helm upgrade`. |
 | `WAIT` | `false` | Adds `--wait` to `helm upgrade` and to `helm rollback`. |
