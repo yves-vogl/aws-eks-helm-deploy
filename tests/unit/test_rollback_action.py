@@ -202,7 +202,7 @@ def test_rollback_action_preflight_passes_when_target_revision_has_safe_marker(
 
     assert result == 0
     mocks["helm_client_cls"].return_value.rollback.assert_called_once_with(
-        release="test-release", revision=1, namespace="default", timeout="600s"
+        release="test-release", revision=1, namespace="default", timeout="600s", wait=False
     )
 
 
@@ -348,7 +348,7 @@ def test_rollback_action_maps_helm_launch_oserror_to_helm_execution_error(
     _patch_all_happy(mocker)
     mocker.patch("aws_eks_helm_deploy.actions.rollback.HelmClient", HelmClient)
     mocker.patch(
-        "aws_eks_helm_deploy.helm.client.subprocess.run",
+        "aws_eks_helm_deploy.helm.client.subprocess.Popen",
         side_effect=FileNotFoundError(2, "No such file", "helm"),
     )
 
@@ -356,6 +356,19 @@ def test_rollback_action_maps_helm_launch_oserror_to_helm_execution_error(
         RollbackAction(_make_settings(revision=1)).run(mocker.MagicMock())
 
     assert exc_info.value.exit_code == 5
+
+
+@pytest.mark.unit
+def test_rollback_action_forwards_wait_to_helm_rollback(mocker: MockerFixture) -> None:
+    """WAIT=true reaches HelmClient.rollback as wait=True."""
+    from aws_eks_helm_deploy.actions.rollback import RollbackAction
+
+    mocks = _patch_all_happy(mocker)
+
+    RollbackAction(_make_settings(revision=1, wait=True)).run(mocker.MagicMock())
+
+    kwargs = mocks["helm_client_cls"].return_value.rollback.call_args.kwargs
+    assert kwargs["wait"] is True
 
 
 @pytest.mark.unit

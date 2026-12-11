@@ -14,7 +14,9 @@ A startup scan for v1-era SET/VALUES env vars emits one WARN each.
 from __future__ import annotations
 
 import os
+import signal
 import sys
+from types import FrameType
 from typing import Final
 
 import structlog
@@ -57,6 +59,15 @@ def _warn_on_v1_env_vars(log: structlog.BoundLogger) -> None:
             log.warning("mig.v1_env_var_detected", name=name)
 
 
+def _raise_on_sigterm(signum: int, frame: FrameType | None) -> None:
+    """Turn SIGTERM into ``SystemExit(143)``.
+
+    The container runs Python as PID 1, where an unhandled SIGTERM is ignored by the
+    kernel. Raising lets ``HelmClient`` forward the signal to helm before the pipe exits.
+    """
+    raise SystemExit(128 + signal.SIGTERM)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point. Returns an integer exit code.
 
@@ -65,8 +76,17 @@ def main(argv: list[str] | None = None) -> int:
 
     Returns:
         0 on success, 1 on Settings construction failure, exc.exit_code on PipeError,
-        99 on unexpected Exception.
+        99 on unexpected Exception. SIGTERM exits with 143 (via ``SystemExit``).
     """
+    previous = signal.signal(signal.SIGTERM, _raise_on_sigterm)
+    try:
+        return _run(argv)
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def _run(argv: list[str] | None) -> int:
+    """Body of ``main``, run with the SIGTERM handler installed."""
     try:
         settings = Settings()
     except Exception as exc:  # noqa: BLE001

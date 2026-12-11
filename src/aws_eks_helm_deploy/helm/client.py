@@ -22,7 +22,8 @@ Architecture:
     commands. chart/oci.py imports subprocess for cosign (scoped exception — cosign is a
     separate binary, not a helm subcommand).
     The redactor defaults to redact_helm_output; tests inject a no-op via redactor= kwarg.
-    Sync ``subprocess.run`` only; stderr truncated to last 32 KB.
+    Sync ``subprocess`` only (``Popen`` for the long-running helm process); stderr
+    truncated to last 32 KB.
     ``_build_argv`` is a pure function, snapshot-tested via syrupy.
 
 Notes:
@@ -44,10 +45,13 @@ from typing import TYPE_CHECKING, Final
 from aws_eks_helm_deploy.duration import parse_duration
 from aws_eks_helm_deploy.errors import ChartResolutionError, HelmExecutionError, HelmTimeoutError
 from aws_eks_helm_deploy.helm.redact import redact_helm_output
+from aws_eks_helm_deploy.logging import get_logger
 from aws_eks_helm_deploy.subprocess_env import scrubbed_environ
 
 if TYPE_CHECKING:
     from aws_eks_helm_deploy.chart.base import ResolvedChart
+
+_log = get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # Module constants
@@ -55,6 +59,30 @@ if TYPE_CHECKING:
 
 STDERR_MAX_BYTES: Final[int] = 32 * 1024
 """Maximum stderr bytes surfaced in HelmExecutionError / HelmTimeoutError messages."""
+
+OUTER_DEADLINE_FACTOR: Final[int] = 2
+"""Multiplier applied to TIMEOUT for the pipe's own safety deadline on a helm run.
+
+helm applies ``--timeout`` per operation (each wait, each hook, and the rollback performed
+by ``--rollback-on-failure``), so a healthy run can take longer than TIMEOUT in total. The
+outer deadline must therefore be longer than helm's own timeout, otherwise the pipe would
+kill helm before helm can fail the release or roll back.
+"""
+
+OUTER_DEADLINE_GRACE_SECONDS: Final[int] = 60
+"""Flat seconds added to ``OUTER_DEADLINE_FACTOR * TIMEOUT`` for the outer deadline."""
+
+HELM_STOP_GRACE_SECONDS: Final[int] = 30
+"""Seconds helm gets after SIGTERM to mark the release failed before it is SIGKILLed."""
+
+HELM_DEADLINE_REGEX: Final[re.Pattern[str]] = re.compile(
+    r"context deadline exceeded|timed out waiting for the condition", re.IGNORECASE
+)
+"""Stderr markers of helm's own ``--timeout`` expiring.
+
+``context deadline exceeded`` comes from the Helm 4 status watcher (kstatus) wait;
+``timed out waiting for the condition`` comes from the legacy poll-based wait.
+"""
 
 REVISION_REGEX: Final[re.Pattern[str]] = re.compile(r"^REVISION:\s*(\d+)", re.MULTILINE)
 """Parses ``REVISION: N`` from ``helm upgrade --install`` stdout."""
@@ -174,37 +202,73 @@ class HelmClient:
     def _run_helm(
         self, argv: list[str], timeout_seconds: int, subcommand: str
     ) -> subprocess.CompletedProcess[str]:
-        """Run a helm argv and map launch failures to typed errors.
+        """Run a helm argv and map launch failures and the outer deadline to typed errors.
+
+        helm is started with ``Popen`` so that, when the outer deadline
+        (``OUTER_DEADLINE_FACTOR * timeout_seconds + OUTER_DEADLINE_GRACE_SECONDS``)
+        expires, helm is sent SIGTERM first and can fail or roll back the release. Only if
+        it ignores SIGTERM for ``HELM_STOP_GRACE_SECONDS`` is it killed. The same stop
+        sequence runs when the pipe itself is interrupted (SIGTERM, Ctrl-C).
 
         Raises:
-            HelmTimeoutError: the process exceeded ``timeout_seconds``.
+            HelmTimeoutError: the outer deadline expired.
             HelmExecutionError: the process could not be started (``OSError``,
                 e.g. the helm binary is missing or not executable).
         """
+        deadline = timeout_seconds * OUTER_DEADLINE_FACTOR + OUTER_DEADLINE_GRACE_SECONDS
         try:
-            return subprocess.run(  # noqa: S603
+            proc = subprocess.Popen(  # noqa: S603
                 argv,
-                capture_output=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                timeout=timeout_seconds,
-                check=False,
                 env=scrubbed_environ(),
             )
-        except subprocess.TimeoutExpired as exc:
-            partial_stderr = ""
-            if exc.stderr is not None:
-                raw: str = (
-                    exc.stderr
-                    if isinstance(exc.stderr, str)
-                    else exc.stderr.decode("utf-8", errors="replace")
-                )
-                partial_stderr = self._redactor(raw)[-1024:]
-            msg = f"helm {subcommand} timed out after {exc.timeout}s"
-            if partial_stderr:
-                msg += f"; last stderr: {partial_stderr}"
-            raise HelmTimeoutError(msg) from exc
         except OSError as exc:
             raise HelmExecutionError(f"failed to start helm {subcommand}: {exc}") from exc
+        try:
+            stdout, stderr = proc.communicate(timeout=deadline)
+        except subprocess.TimeoutExpired as exc:
+            tail = self._redactor(self._stop_helm(proc))[-1024:]
+            msg = f"helm {subcommand} timed out after {deadline}s"
+            if tail:
+                msg += f"; last stderr: {tail}"
+            raise HelmTimeoutError(msg) from exc
+        except BaseException:
+            _log.warning("helm.stop_requested", subcommand=subcommand)
+            self._stop_helm(proc)
+            raise
+        return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
+
+    @staticmethod
+    def _stop_helm(proc: subprocess.Popen[str]) -> str:
+        """SIGTERM helm, wait ``HELM_STOP_GRACE_SECONDS``, then SIGKILL; return its stderr."""
+        proc.terminate()
+        try:
+            _, stderr = proc.communicate(timeout=HELM_STOP_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            _, stderr = proc.communicate()
+        return stderr or ""
+
+    def _raise_on_failure(self, subcommand: str, result: subprocess.CompletedProcess[str]) -> None:
+        """Raise a typed error for a non-zero helm exit; do nothing on exit 0.
+
+        A stderr that matches ``HELM_DEADLINE_REGEX`` means helm's own ``--timeout``
+        expired and maps to ``HelmTimeoutError`` (exit 6); anything else is a
+        ``HelmExecutionError`` (exit 5).
+        """
+        if result.returncode == 0:
+            return
+        truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
+        if HELM_DEADLINE_REGEX.search(result.stderr):
+            raise HelmTimeoutError(
+                f"helm {subcommand} timed out (helm returned {result.returncode})"
+                f" — last stderr: {truncated_stderr}"
+            )
+        raise HelmExecutionError(
+            f"helm {subcommand} returned {result.returncode} — last stderr: {truncated_stderr}"
+        )
 
     def _build_argv(
         self,
@@ -326,12 +390,11 @@ class HelmClient:
     ) -> HelmResult:
         """Run ``helm upgrade --install`` and return a typed result.
 
-        Constructs the argv via ``_build_argv``, invokes ``subprocess.run``
-        with ``check=False, capture_output=True, text=True``, and maps exit
+        Constructs the argv via ``_build_argv``, runs it via ``_run_helm``, and maps exit
         codes to typed errors from the PipeError hierarchy:
 
         - ``returncode != 0``  → ``HelmExecutionError`` (exit_code=5)
-        - ``subprocess.TimeoutExpired`` → ``HelmTimeoutError`` (exit_code=6)
+        - helm's own or the outer deadline → ``HelmTimeoutError`` (exit_code=6)
 
         Stderr is truncated to the last 32 KB on BOTH success and failure
         paths (defense against memory blow-up on chatty helm
@@ -359,7 +422,7 @@ class HelmClient:
 
         Raises:
             HelmExecutionError: helm exited with a non-zero return code.
-            HelmTimeoutError: ``subprocess.run`` raised ``subprocess.TimeoutExpired``.
+            HelmTimeoutError: helm's own or the outer deadline expired.
             HelmExecutionError: helm could not be started (``OSError``).
         """
         argv = self._build_argv(
@@ -378,12 +441,8 @@ class HelmClient:
         timeout_seconds = parse_duration(timeout)
         result = self._run_helm(argv, timeout_seconds, "upgrade")
 
+        self._raise_on_failure("upgrade", result)
         truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
-
-        if result.returncode != 0:
-            raise HelmExecutionError(
-                f"helm upgrade returned {result.returncode} — last stderr: {truncated_stderr}"
-            )
 
         rev_match = REVISION_REGEX.search(result.stdout)
         revision = int(rev_match.group(1)) if rev_match else None
@@ -431,11 +490,7 @@ class HelmClient:
             str(self._kubeconfig_path),
         ]
         result = self._run_helm(argv, parse_duration(timeout), "history")
-        if result.returncode != 0:
-            truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
-            raise HelmExecutionError(
-                f"helm history returned {result.returncode} — last stderr: {truncated_stderr}"
-            )
+        self._raise_on_failure("history", result)
         entries: list[dict[str, int | str]] = json.loads(self._redactor(result.stdout))
         return [
             HelmRevision(
@@ -488,7 +543,7 @@ class HelmClient:
 
         Raises:
             HelmExecutionError: helm-diff exited non-zero or could not be started.
-            HelmTimeoutError: ``subprocess.run`` raised ``subprocess.TimeoutExpired``.
+            HelmTimeoutError: helm's own or the outer deadline expired.
         """
         argv = self._build_diff_argv(
             release,
@@ -501,11 +556,7 @@ class HelmClient:
         timeout_seconds = parse_duration(timeout)
         result = self._run_helm(argv, timeout_seconds, "diff")
 
-        if result.returncode != 0:
-            truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
-            raise HelmExecutionError(
-                f"helm diff returned {result.returncode} — last stderr: {truncated_stderr}"
-            )
+        self._raise_on_failure("diff", result)
 
         return self._redactor(result.stdout)
 
@@ -515,15 +566,17 @@ class HelmClient:
         revision: int,
         namespace: str,
         timeout: str,
+        *,
+        wait: bool = False,
     ) -> None:
         """Run ``helm rollback <release> <revision>`` and return None on success.
 
-        Constructs argv via ``_build_rollback_argv``, invokes ``subprocess.run``
-        with ``capture_output=True, text=True, check=False``, and maps exit codes
-        to typed errors from the PipeError hierarchy:
+        Constructs argv via ``_build_rollback_argv`` (always ``--timeout``, plus
+        ``--wait`` when ``wait`` is true), runs it through ``_run_helm`` and maps
+        results to typed errors from the PipeError hierarchy:
 
         - ``returncode != 0``  → ``HelmExecutionError`` (exit_code=5)
-        - ``subprocess.TimeoutExpired`` → ``HelmTimeoutError`` (exit_code=6)
+        - helm's own deadline in stderr, or the outer deadline → ``HelmTimeoutError`` (6)
 
         On success, returns ``None`` — the caller (``RollbackAction``) logs the
         result at INFO level via structlog; stdout is not needed at the action layer.
@@ -536,21 +589,19 @@ class HelmClient:
             revision: Target revision number (must be a positive int).
             namespace: Kubernetes namespace.
             timeout: Go-duration string, e.g. ``"600s"`` or ``"10m"``.
+            wait: When ``True``, passes ``--wait`` so helm waits for the rolled-back
+                resources to become ready.
 
         Raises:
             HelmExecutionError: helm exited with a non-zero return code (exit_code=5).
-            HelmTimeoutError: ``subprocess.run`` raised ``subprocess.TimeoutExpired`` (exit_code=6).
+            HelmTimeoutError: helm's own or the outer deadline expired (exit_code=6).
             HelmExecutionError: also raised when helm could not be started (``OSError``).
         """
-        argv = self._build_rollback_argv(release, revision, namespace)
+        argv = self._build_rollback_argv(release, revision, namespace, timeout, wait=wait)
         timeout_seconds = parse_duration(timeout)
         result = self._run_helm(argv, timeout_seconds, "rollback")
 
-        if result.returncode != 0:
-            truncated_stderr = _truncate_stderr(self._redactor(result.stderr))
-            raise HelmExecutionError(
-                f"helm rollback returned {result.returncode} — last stderr: {truncated_stderr}"
-            )
+        self._raise_on_failure("rollback", result)
 
     # -----------------------------------------------------------------------
     # Private argv builders — chart-resolution subcommands
@@ -689,26 +740,31 @@ class HelmClient:
         release: str,
         revision: int,
         namespace: str,
+        timeout: str,
+        *,
+        wait: bool = False,
     ) -> list[str]:
         """Build the ``helm rollback`` argv list (pure function — no I/O).
 
-        Returns the stable 8-element list:
+        The first 10 elements are always stable:
             ``["helm", "rollback", release, str(revision),
-               "--namespace", namespace, "--kubeconfig", str(self._kubeconfig_path)]``
+               "--namespace", namespace, "--kubeconfig", str(self._kubeconfig_path),
+               "--timeout", timeout]``
 
-        No ``--wait`` or ``--timeout`` are added here — helm rollback uses its own
-        defaults. Safety is enforced BEFORE this call by RollbackAction's pre-flight
-        check against SAFE_UPGRADE_DESCRIPTION.
+        ``--wait`` is appended when ``wait`` is true. Safety is enforced BEFORE this
+        call by RollbackAction's pre-flight check against SAFE_UPGRADE_DESCRIPTION.
 
         Args:
             release: Helm release name.
             revision: Target revision number. Converted to ``str`` for argv.
             namespace: Kubernetes namespace.
+            timeout: Go-duration string passed verbatim to ``--timeout``.
+            wait: When ``True``, appends ``--wait``.
 
         Returns:
-            Complete argv list suitable for ``subprocess.run``.
+            Complete argv list suitable for ``subprocess.Popen``.
         """
-        return [
+        argv = [
             "helm",
             "rollback",
             release,
@@ -717,7 +773,12 @@ class HelmClient:
             namespace,
             "--kubeconfig",
             str(self._kubeconfig_path),
+            "--timeout",
+            timeout,
         ]
+        if wait:
+            argv.append("--wait")
+        return argv
 
     # -----------------------------------------------------------------------
     # Private helper — shared subprocess runner for chart-resolution commands

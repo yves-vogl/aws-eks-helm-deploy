@@ -75,8 +75,8 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 | `SET` | empty | Comma-separated `key=value` list (or a JSON array), passed as `--set-string`. |
 | `VALUES` | empty | Comma-separated values files, passed as `--values`. |
 | `CREATE_NAMESPACE` | `false` | Adds `--create-namespace` to `helm upgrade`. |
-| `WAIT` | `false` | Adds `--wait` to `helm upgrade`. |
-| `TIMEOUT` | `600s` | Passed to helm as `--timeout`. Hours, minutes and seconds only, such as `600s`, `10m` or `1h30m`. |
+| `WAIT` | `false` | Adds `--wait` to `helm upgrade` and to `helm rollback`. |
+| `TIMEOUT` | `600s` | Passed to helm as `--timeout`, which helm applies to each operation (each wait, each hook, the rollback), so a run can take longer in total. The pipe stops helm with SIGTERM only after `2 * TIMEOUT + 60` seconds. Hours, minutes and seconds only, such as `600s`, `10m` or `1h30m`. |
 | `HISTORY_MAX` | unset | Passed as `--history-max`; `0` means unlimited. Omitted when unset. |
 | `SAFE_UPGRADE` | `false` | Adds `--wait --rollback-on-failure --description pipe:safe-upgrade`. |
 | `REVISION` | none | Required for `ACTION=rollback`; must be 1 or higher. |
@@ -121,9 +121,10 @@ Setup instructions and the trust policy are in the [OIDC setup guide](https://yv
 | 3 | EKS cluster or token access failed |
 | 4 | Chart could not be resolved or verified, or a rollback target was refused |
 | 5 | helm failed |
-| 6 | helm timed out |
+| 6 | helm timed out (helm's own `--timeout`, or the pipe's outer deadline) |
 | 7 | kubeconfig could not be written |
 | 99 | Unexpected error (the traceback is logged) |
+| 143 | The pipe received SIGTERM; it forwarded the signal to helm and waited up to 30 s for helm to stop |
 
 ---
 

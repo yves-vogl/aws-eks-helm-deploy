@@ -4,9 +4,9 @@ Covers exit-code mapping (HelmExecutionError exit=5, HelmTimeoutError exit=6),
 32 KB stderr truncation, REVISION:\\s*(\\d+) parsing, helm history JSON parsing,
 and subprocess argv contract. Uses pytest-mock's ``mocker`` fixture.
 
-Patch target: ``aws_eks_helm_deploy.helm.client.subprocess.run`` — patches the
-subprocess module as imported inside helm/client.py (more reliable than patching
-the global ``subprocess.run``).
+Patch targets: ``aws_eks_helm_deploy.helm.client.subprocess.Popen`` for the long-running
+helm process (``_run_helm``, via ``_patch_helm``) and
+``aws_eks_helm_deploy.helm.client.subprocess.run`` for chart-resolution subcommands.
 """
 
 from __future__ import annotations
@@ -28,6 +28,54 @@ from aws_eks_helm_deploy.helm.client import (
 )
 
 _PATCH_TARGET = "aws_eks_helm_deploy.helm.client.subprocess.run"
+_POPEN_TARGET = "aws_eks_helm_deploy.helm.client.subprocess.Popen"
+
+
+class _FakeProc:
+    """Stand-in for ``subprocess.Popen`` driven by a script of communicate() outcomes."""
+
+    def __init__(self, outcomes: list[Any], returncode: int = 0) -> None:
+        self._outcomes = list(outcomes)
+        self.returncode = returncode
+        self.events: list[str] = []
+        self.communicate_timeouts: list[float | None] = []
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        self.events.append("communicate")
+        self.communicate_timeouts.append(timeout)
+        outcome = self._outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome  # type: ignore[no-any-return]
+
+    def terminate(self) -> None:
+        self.events.append("terminate")
+
+    def kill(self) -> None:
+        self.events.append("kill")
+
+
+def _patch_helm(
+    mocker: Any,
+    *,
+    return_value: CompletedProcess[str] | None = None,
+    side_effect: BaseException | None = None,
+) -> Any:
+    """Patch ``subprocess.Popen`` for ``_run_helm``; returns the Popen mock.
+
+    ``return_value`` makes communicate() succeed with that result. A ``side_effect`` of
+    ``TimeoutExpired`` makes the first communicate() time out and the post-terminate one
+    return the exception's partial stderr; any other exception is raised by Popen().
+    """
+    if return_value is not None:
+        proc = _FakeProc([(return_value.stdout, return_value.stderr)], return_value.returncode)
+        return mocker.patch(_POPEN_TARGET, return_value=proc)
+    if isinstance(side_effect, subprocess.TimeoutExpired):
+        raw = side_effect.stderr
+        err = raw.decode() if isinstance(raw, bytes) else (raw or "")
+        proc = _FakeProc([side_effect, ("", err)], -15)
+        return mocker.patch(_POPEN_TARGET, return_value=proc)
+    return mocker.patch(_POPEN_TARGET, side_effect=side_effect)
 
 
 def _client() -> HelmClient:
@@ -58,8 +106,8 @@ def test_upgrade_install_returns_helm_result_with_revision(mocker: Any) -> None:
         "REVISION: 3\n"
         "STATUS: deployed"
     )
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout=stdout, stderr=""),
     )
     result = _client().upgrade_install("r", _stub_chart(), "default", [], [], None, "600s")
@@ -72,8 +120,8 @@ def test_upgrade_install_returns_helm_result_with_revision(mocker: Any) -> None:
 @pytest.mark.unit
 def test_upgrade_install_revision_none_when_not_in_stdout(mocker: Any) -> None:
     """If stdout has no REVISION: line, HelmResult.revision is None."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[], returncode=0, stdout="some output without REVISION line", stderr=""
         ),
@@ -90,8 +138,8 @@ def test_upgrade_install_revision_none_when_not_in_stdout(mocker: Any) -> None:
 @pytest.mark.unit
 def test_upgrade_install_non_zero_returncode_raises_helm_execution_error(mocker: Any) -> None:
     """returncode=1 raises HelmExecutionError with exit_code=5 and message details."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[],
             returncode=1,
@@ -109,8 +157,8 @@ def test_upgrade_install_non_zero_returncode_raises_helm_execution_error(mocker:
 @pytest.mark.unit
 def test_upgrade_install_returncode_2_also_raises(mocker: Any) -> None:
     """Any non-zero returncode raises HelmExecutionError (covers the branch broadly)."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=2, stdout="", stderr="Error: bad"),
     )
     with pytest.raises(HelmExecutionError):
@@ -125,21 +173,21 @@ def test_upgrade_install_returncode_2_also_raises(mocker: Any) -> None:
 @pytest.mark.unit
 def test_upgrade_install_timeout_raises_helm_timeout_error(mocker: Any) -> None:
     """subprocess.TimeoutExpired maps to HelmTimeoutError with exit_code=6."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=600),
     )
     with pytest.raises(HelmTimeoutError) as exc_info:
         _client().upgrade_install("r", _stub_chart(), "default", [], [], None, "600s")
     assert exc_info.value.exit_code == 6
-    assert "600" in str(exc_info.value)
+    assert "timed out after 1260s" in str(exc_info.value)
 
 
 @pytest.mark.unit
 def test_upgrade_install_timeout_includes_partial_stderr_when_present(mocker: Any) -> None:
     """When TimeoutExpired.stderr has bytes, they appear in the HelmTimeoutError message."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(
             cmd=["helm"],
             timeout=60,
@@ -155,8 +203,8 @@ def test_upgrade_install_timeout_includes_partial_stderr_when_present(mocker: An
 @pytest.mark.unit
 def test_upgrade_install_timeout_with_none_stderr_does_not_crash(mocker: Any) -> None:
     """TimeoutExpired with stderr=None raises HelmTimeoutError without secondary exception."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=600, stderr=None),
     )
     with pytest.raises(HelmTimeoutError):
@@ -172,8 +220,8 @@ def test_upgrade_install_timeout_with_none_stderr_does_not_crash(mocker: Any) ->
 def test_upgrade_install_truncates_stderr_when_over_32kb(mocker: Any) -> None:
     """stderr > 32 KB is truncated to last 32 KB with TRUNCATION_MARKER prefix."""
     big_stderr = "x" * (33 * 1024)
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[],
             returncode=0,
@@ -189,8 +237,8 @@ def test_upgrade_install_truncates_stderr_when_over_32kb(mocker: Any) -> None:
 @pytest.mark.unit
 def test_upgrade_install_does_not_truncate_when_stderr_under_32kb(mocker: Any) -> None:
     """Short stderr is returned unchanged (no TRUNCATION_MARKER)."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[], returncode=0, stdout="OK\nREVISION: 2", stderr="short"
         ),
@@ -203,8 +251,8 @@ def test_upgrade_install_does_not_truncate_when_stderr_under_32kb(mocker: Any) -
 def test_upgrade_install_truncates_stderr_on_error_path_too(mocker: Any) -> None:
     """Truncation applies on failure path too (returncode=1 with big stderr)."""
     big_stderr = "y" * (33 * 1024)
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=1, stdout="", stderr=big_stderr),
     )
     with pytest.raises(HelmExecutionError) as exc_info:
@@ -218,10 +266,10 @@ def test_upgrade_install_truncates_stderr_on_error_path_too(mocker: Any) -> None
 
 
 @pytest.mark.unit
-def test_upgrade_install_invokes_subprocess_run_with_correct_argv(mocker: Any) -> None:
-    """subprocess.run is called with the exact argv, timeout, and flags."""
-    mock_run = mocker.patch(
-        _PATCH_TARGET,
+def test_upgrade_install_invokes_popen_with_correct_argv(mocker: Any) -> None:
+    """Popen is called with the exact argv, pipes, text mode and outer deadline."""
+    mock_run = _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout="REVISION: 1", stderr=""),
     )
     _client().upgrade_install("rel", _stub_chart(), "ns", ["v.yaml"], ["k=v"], 5, "300s")
@@ -245,10 +293,10 @@ def test_upgrade_install_invokes_subprocess_run_with_correct_argv(mocker: Any) -
         "5",
     ]
     assert mock_run.call_args.args[0] == expected_argv
-    assert mock_run.call_args.kwargs["timeout"] == 300
-    assert mock_run.call_args.kwargs["check"] is False
-    assert mock_run.call_args.kwargs["capture_output"] is True
     assert mock_run.call_args.kwargs["text"] is True
+    assert mock_run.call_args.kwargs["stdout"] == subprocess.PIPE
+    assert mock_run.call_args.kwargs["stderr"] == subprocess.PIPE
+    assert mock_run.return_value.communicate_timeouts == [2 * 300 + 60]
 
 
 @pytest.mark.unit
@@ -257,8 +305,8 @@ def test_upgrade_install_passes_env_os_environ_copy(
 ) -> None:
     """subprocess.run receives env=os.environ.copy() including test-injected vars."""
     monkeypatch.setenv("MY_TEST_VAR", "testvalue42")
-    mock_run = mocker.patch(
-        _PATCH_TARGET,
+    mock_run = _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout="REVISION: 1", stderr=""),
     )
     _client().upgrade_install("r", _stub_chart(), "default", [], [], None, "600s")
@@ -282,8 +330,8 @@ def test_history_parses_json_into_helm_revision_list(mocker: Any) -> None:
         ' {"revision": 2, "status": "deployed", "chart": "minimal-0.1.0", '
         '"description": "Upgrade", "updated": "2026-01-02T00:00:00Z", "app_version": ""}]'
     )
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout=json_stdout, stderr=""),
     )
     result = _client().history("rel", "ns", "600s")
@@ -296,8 +344,8 @@ def test_history_parses_json_into_helm_revision_list(mocker: Any) -> None:
 @pytest.mark.unit
 def test_history_invokes_correct_argv(mocker: Any) -> None:
     """helm history is called with the exact argv."""
-    mock_run = mocker.patch(
-        _PATCH_TARGET,
+    mock_run = _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout="[]", stderr=""),
     )
     _client().history("rel", "ns", "600s")
@@ -318,8 +366,8 @@ def test_history_invokes_correct_argv(mocker: Any) -> None:
 @pytest.mark.unit
 def test_history_non_zero_returncode_raises_helm_execution_error(mocker: Any) -> None:
     """returncode=1 from helm history raises HelmExecutionError with exit_code=5."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[], returncode=1, stdout="", stderr="Error: release: not found"
         ),
@@ -332,8 +380,8 @@ def test_history_non_zero_returncode_raises_helm_execution_error(mocker: Any) ->
 @pytest.mark.unit
 def test_history_empty_list(mocker: Any) -> None:
     """stdout=[] returns an empty list without error."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout="[]", stderr=""),
     )
     result = _client().history("rel", "ns", "600s")
@@ -348,8 +396,8 @@ def test_history_returns_helm_revision_instances(mocker: Any) -> None:
         ' "description": "Upgrade complete", "updated": "2026-01-01T00:00:00Z",'
         ' "app_version": "1.0"}]'
     )
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout=json_stdout, stderr=""),
     )
     result = _client().history("rel", "default", "600s")
@@ -805,8 +853,8 @@ def test_upgrade_install_routes_stdout_and_stderr_through_redactor(mocker: Any) 
         "REVISION: 1\napiVersion: v1\nkind: Secret\nmetadata:\n  name: x\ndata:\n  pw: dGVzdA==\n"
     )
     raw_stderr = "some stderr text\n"
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout=raw_stdout, stderr=raw_stderr),
     )
     client = HelmClient(
@@ -844,8 +892,8 @@ def test_history_routes_stdout_and_stderr_through_redactor(mocker: Any) -> None:
         ' "description": "Install complete", "updated": "2026-01-01T00:00:00Z",'
         ' "app_version": "1.0"}]'
     )
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout=json_stdout, stderr=""),
     )
     client = HelmClient(
@@ -857,8 +905,8 @@ def test_history_routes_stdout_and_stderr_through_redactor(mocker: Any) -> None:
 
     # Sub-case 2: error path — redactor receives stderr.
     raw_stderr = "Error: release not found\n"
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=1, stdout="", stderr=raw_stderr),
     )
     with pytest.raises(HelmExecutionError):
@@ -874,8 +922,8 @@ def test_default_redactor_redacts_secret_in_upgrade_install_stdout(mocker: Any) 
     Verifies that the sentinel appears and the raw base64 bytes do not.
     """
     helm_stdout = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: x\ndata:\n  pw: dGVzdA==\n"
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout=helm_stdout, stderr=""),
     )
     # No explicit redactor= — default redact_helm_output is used.
@@ -894,8 +942,8 @@ def test_default_redactor_redacts_secret_in_upgrade_install_stdout(mocker: Any) 
 @pytest.mark.unit
 def test_diff_success_exit_0_returns_redacted_stdout(mocker: Any) -> None:
     """returncode=0 (no diff) returns the redacted stdout string."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout="no changes\n", stderr=""),
     )
     result = _client().diff("r", _stub_chart(), "default", [], [], "600s")
@@ -905,8 +953,8 @@ def test_diff_success_exit_0_returns_redacted_stdout(mocker: Any) -> None:
 @pytest.mark.unit
 def test_diff_failure_exit_1_raises_helm_execution_error(mocker: Any) -> None:
     """returncode=1 is a helm-diff error (no --detailed-exitcode) and must not pass silently."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[], returncode=1, stdout="", stderr="Error: failed to render chart"
         ),
@@ -920,8 +968,8 @@ def test_diff_failure_exit_1_raises_helm_execution_error(mocker: Any) -> None:
 @pytest.mark.unit
 def test_diff_failure_exit_2_raises_helm_execution_error(mocker: Any) -> None:
     """returncode=2 (error) raises HelmExecutionError with exit_code=5."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[], returncode=2, stdout="", stderr="something went wrong"
         ),
@@ -946,8 +994,8 @@ def test_diff_routes_stdout_and_stderr_through_redactor(mocker: Any) -> None:
         return text.replace("dGVzdA==", "<redacted>")
 
     raw_stdout = "apiVersion: v1\nkind: Secret\ndata:\n  pw: dGVzdA==\n"
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout=raw_stdout, stderr=""),
     )
     client = HelmClient(
@@ -965,21 +1013,21 @@ def test_diff_routes_stdout_and_stderr_through_redactor(mocker: Any) -> None:
 @pytest.mark.unit
 def test_diff_timeout_raises_helm_timeout_error(mocker: Any) -> None:
     """subprocess.TimeoutExpired raises HelmTimeoutError with exit_code=6."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=600),
     )
     with pytest.raises(HelmTimeoutError) as exc_info:
         _client().diff("r", _stub_chart(), "default", [], [], "600s")
     assert exc_info.value.exit_code == 6
-    assert "600" in str(exc_info.value)
+    assert "timed out after 1260s" in str(exc_info.value)
 
 
 @pytest.mark.unit
 def test_diff_timeout_with_stderr_bytes_includes_partial_stderr(mocker: Any) -> None:
     """diff() TimeoutExpired with stderr bytes surfaces them in HelmTimeoutError message."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(
             cmd=["helm"], timeout=60, output=None, stderr=b"partial diff error output"
         ),
@@ -992,8 +1040,8 @@ def test_diff_timeout_with_stderr_bytes_includes_partial_stderr(mocker: Any) -> 
 @pytest.mark.unit
 def test_diff_timeout_with_none_stderr_does_not_crash(mocker: Any) -> None:
     """diff() TimeoutExpired with stderr=None raises HelmTimeoutError without side effects."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=600, stderr=None),
     )
     with pytest.raises(HelmTimeoutError):
@@ -1008,8 +1056,8 @@ def test_diff_timeout_with_none_stderr_does_not_crash(mocker: Any) -> None:
 @pytest.mark.unit
 def test_rollback_success_returncode_zero_returns_none(mocker: Any) -> None:
     """rollback happy path: returncode=0 returns None (not stdout)."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[], returncode=0, stdout="Rollback was a success", stderr=""
         ),
@@ -1021,8 +1069,8 @@ def test_rollback_success_returncode_zero_returns_none(mocker: Any) -> None:
 @pytest.mark.unit
 def test_rollback_failure_raises_helm_execution_error(mocker: Any) -> None:
     """returncode=1 from helm rollback raises HelmExecutionError with exit_code=5."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(
             args=[], returncode=1, stdout="", stderr="Error: release not found"
         ),
@@ -1037,14 +1085,14 @@ def test_rollback_failure_raises_helm_execution_error(mocker: Any) -> None:
 @pytest.mark.unit
 def test_rollback_timeout_raises_helm_timeout_error(mocker: Any) -> None:
     """subprocess.TimeoutExpired in rollback maps to HelmTimeoutError with exit_code=6."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=600),
     )
     with pytest.raises(HelmTimeoutError) as exc_info:
         _client().rollback(release="r", revision=2, namespace="ns", timeout="600s")
     assert exc_info.value.exit_code == 6
-    assert "600" in str(exc_info.value)
+    assert "timed out after 1260s" in str(exc_info.value)
 
 
 @pytest.mark.unit
@@ -1061,8 +1109,8 @@ def test_rollback_routes_stderr_through_redactor(mocker: Any) -> None:
         return text.replace("dGVzdA==", "<redacted>")
 
     raw_stderr = "some error\nkind: Secret\ndata:\n  pw: dGVzdA==\n"
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=1, stdout="", stderr=raw_stderr),
     )
     client = HelmClient(
@@ -1081,8 +1129,8 @@ def test_rollback_routes_stderr_through_redactor(mocker: Any) -> None:
 @pytest.mark.unit
 def test_rollback_timeout_with_stderr_bytes_includes_partial_stderr(mocker: Any) -> None:
     """rollback TimeoutExpired with stderr bytes surfaces them in HelmTimeoutError message."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(
             cmd=["helm"], timeout=60, output=None, stderr=b"partial rollback error"
         ),
@@ -1095,8 +1143,8 @@ def test_rollback_timeout_with_stderr_bytes_includes_partial_stderr(mocker: Any)
 @pytest.mark.unit
 def test_rollback_timeout_with_none_stderr_does_not_crash(mocker: Any) -> None:
     """rollback TimeoutExpired with stderr=None raises HelmTimeoutError without crash."""
-    mocker.patch(
-        _PATCH_TARGET,
+    _patch_helm(
+        mocker,
         side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=600, stderr=None),
     )
     with pytest.raises(HelmTimeoutError):
@@ -1114,8 +1162,8 @@ def test_upgrade_install_safe_upgrade_true_argv_contains_description_marker(
     deprecation warning emitted by helm v4.2.2 (pkg/cmd/upgrade.go L292
     MarkDeprecated("atomic", "use --rollback-on-failure instead")).
     """
-    mock_run = mocker.patch(
-        _PATCH_TARGET,
+    mock_run = _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout="REVISION: 1", stderr=""),
     )
     _client().upgrade_install("rel", _stub_chart(), "ns", [], [], None, "600s", safe_upgrade=True)
@@ -1133,30 +1181,30 @@ def test_upgrade_install_safe_upgrade_true_argv_contains_description_marker(
 
 @pytest.mark.unit
 def test_history_passes_parsed_timeout_to_subprocess(mocker: Any) -> None:
-    """history() forwards the configured TIMEOUT (in seconds) to subprocess.run."""
-    mock_run = mocker.patch(
-        _PATCH_TARGET,
+    """history() derives the outer deadline from the configured TIMEOUT (2x + 60 s)."""
+    mock_run = _patch_helm(
+        mocker,
         return_value=CompletedProcess(args=[], returncode=0, stdout="[]", stderr=""),
     )
     _client().history("rel", "ns", "2m")
-    assert mock_run.call_args.kwargs["timeout"] == 120
+    assert mock_run.return_value.communicate_timeouts == [2 * 120 + 60]
 
 
 @pytest.mark.unit
 def test_history_timeout_raises_helm_timeout_error(mocker: Any) -> None:
     """A hung helm history raises HelmTimeoutError (exit_code=6) instead of blocking."""
-    mocker.patch(_PATCH_TARGET, side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=60))
+    _patch_helm(mocker, side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=60))
     with pytest.raises(HelmTimeoutError) as exc_info:
         _client().history("rel", "ns", "60s")
     assert exc_info.value.exit_code == 6
-    assert "helm history timed out after 60s" in str(exc_info.value)
+    assert "helm history timed out after 180s" in str(exc_info.value)
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("method", ["upgrade", "history", "diff", "rollback"])
 def test_os_error_launching_helm_raises_helm_execution_error(mocker: Any, method: str) -> None:
     """A missing helm binary maps to HelmExecutionError (exit 5), not an OSError."""
-    mocker.patch(_PATCH_TARGET, side_effect=FileNotFoundError(2, "No such file", "helm"))
+    _patch_helm(mocker, side_effect=FileNotFoundError(2, "No such file", "helm"))
     client = _client()
     calls = {
         "upgrade": lambda: client.upgrade_install(
@@ -1171,3 +1219,125 @@ def test_os_error_launching_helm_raises_helm_execution_error(mocker: Any, method
     assert exc_info.value.exit_code == 5
     assert f"failed to start helm {method}" in str(exc_info.value)
     assert isinstance(exc_info.value.__cause__, FileNotFoundError)
+
+
+# ---------------------------------------------------------------------------
+# _run_helm lifecycle: helm's own deadline, outer deadline, interruption
+# ---------------------------------------------------------------------------
+
+
+def _calls() -> dict[str, Any]:
+    client = _client()
+    return {
+        "upgrade": lambda: client.upgrade_install(
+            "r", _stub_chart(), "default", [], [], None, "600s"
+        ),
+        "history": lambda: client.history("r", "default", "600s"),
+        "diff": lambda: client.diff("r", _stub_chart(), "default", [], [], "600s"),
+        "rollback": lambda: client.rollback("r", 1, "default", "600s"),
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("method", ["upgrade", "history", "diff", "rollback"])
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        "Error: UPGRADE FAILED: context deadline exceeded",
+        "Error: timed out waiting for the condition",
+        "Error: Context Deadline Exceeded",
+    ],
+)
+def test_helms_own_deadline_maps_to_helm_timeout_error(
+    mocker: Any, method: str, stderr: str
+) -> None:
+    """A non-zero helm exit whose stderr shows helm's own deadline is exit 6, not 5."""
+    _patch_helm(
+        mocker,
+        return_value=CompletedProcess(args=[], returncode=1, stdout="", stderr=stderr),
+    )
+    with pytest.raises(HelmTimeoutError) as exc_info:
+        _calls()[method]()
+    assert exc_info.value.exit_code == 6
+    assert f"helm {method} timed out" in str(exc_info.value)
+    assert stderr in str(exc_info.value)
+
+
+@pytest.mark.unit
+def test_outer_deadline_terminates_helm_then_raises_timeout(mocker: Any) -> None:
+    """On outer deadline helm gets SIGTERM and a 30 s grace; it is not killed if it exits."""
+    proc = _FakeProc(
+        [subprocess.TimeoutExpired(cmd=["helm"], timeout=1260), ("", "cancelled by signal")],
+        returncode=-15,
+    )
+    mocker.patch(_POPEN_TARGET, return_value=proc)
+    with pytest.raises(HelmTimeoutError) as exc_info:
+        _client().upgrade_install("r", _stub_chart(), "default", [], [], None, "600s")
+    assert exc_info.value.exit_code == 6
+    assert "helm upgrade timed out after 1260s; last stderr: cancelled by signal" in str(
+        exc_info.value
+    )
+    assert proc.events == ["communicate", "terminate", "communicate"]
+    assert proc.communicate_timeouts == [1260, 30]
+
+
+@pytest.mark.unit
+def test_outer_deadline_kills_helm_when_terminate_is_ignored(mocker: Any) -> None:
+    """If helm ignores SIGTERM for the grace period it is SIGKILLed."""
+    proc = _FakeProc(
+        [
+            subprocess.TimeoutExpired(cmd=["helm"], timeout=1260),
+            subprocess.TimeoutExpired(cmd=["helm"], timeout=30),
+            ("", ""),
+        ],
+        returncode=-9,
+    )
+    mocker.patch(_POPEN_TARGET, return_value=proc)
+    with pytest.raises(HelmTimeoutError) as exc_info:
+        _client().history("r", "default", "600s")
+    assert "last stderr" not in str(exc_info.value)
+    assert proc.events == ["communicate", "terminate", "communicate", "kill", "communicate"]
+    assert proc.communicate_timeouts == [1260, 30, None]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("exc", [SystemExit(143), KeyboardInterrupt()])
+def test_interruption_forwards_sigterm_to_helm_and_reraises(
+    mocker: Any, exc: BaseException
+) -> None:
+    """SystemExit (SIGTERM handler) or Ctrl-C during communicate stops helm, then re-raises."""
+    proc = _FakeProc([exc, ("", "")], returncode=-15)
+    mocker.patch(_POPEN_TARGET, return_value=proc)
+    warn = mocker.patch("aws_eks_helm_deploy.helm.client._log.warning")
+    with pytest.raises(type(exc)):
+        _client().upgrade_install("r", _stub_chart(), "default", [], [], None, "600s")
+    assert proc.events == ["communicate", "terminate", "communicate"]
+    warn.assert_called_once()
+
+
+@pytest.mark.unit
+def test_interruption_kills_helm_when_it_ignores_sigterm(mocker: Any) -> None:
+    """Interruption escalates to SIGKILL after the grace period, then re-raises."""
+    proc = _FakeProc(
+        [SystemExit(143), subprocess.TimeoutExpired(cmd=["helm"], timeout=30), ("", "")],
+        returncode=-9,
+    )
+    mocker.patch(_POPEN_TARGET, return_value=proc)
+    with pytest.raises(SystemExit):
+        _client().diff("r", _stub_chart(), "default", [], [], "600s")
+    assert proc.events == ["communicate", "terminate", "communicate", "kill", "communicate"]
+
+
+@pytest.mark.unit
+def test_rollback_argv_includes_timeout_and_wait(mocker: Any) -> None:
+    """rollback() passes --timeout always and --wait only when requested."""
+    mock_popen = _patch_helm(
+        mocker, return_value=CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+    )
+    _client().rollback("r", 2, "ns", "90s", wait=True)
+    assert mock_popen.call_args.args[0][8:] == ["--timeout", "90s", "--wait"]
+    mock_popen = _patch_helm(
+        mocker, return_value=CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+    )
+    _client().rollback("r", 2, "ns", "90s")
+    assert mock_popen.call_args.args[0][8:] == ["--timeout", "90s"]

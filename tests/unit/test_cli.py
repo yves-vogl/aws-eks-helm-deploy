@@ -639,3 +639,61 @@ def test_main_logs_traceback_for_unexpected_exception(
     assert len(errors) == 1
     assert errors[0]["log_level"] == "error"
     assert errors[0]["exc_info"] is True
+
+
+# ---------------------------------------------------------------------------
+# SIGTERM handling (container runs Python as PID 1)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_main_installs_sigterm_handler_during_run_and_restores_it(
+    mocker: MockerFixture, _fake_strategy: object
+) -> None:
+    """main() installs the SIGTERM handler for the run and restores the previous one."""
+    import signal
+
+    from aws_eks_helm_deploy.cli import _raise_on_sigterm
+
+    sentinel = signal.getsignal(signal.SIGTERM)
+    seen: list[object] = []
+
+    def _fake_run(self: object, pipe: object) -> int:
+        seen.append(signal.getsignal(signal.SIGTERM))
+        return 0
+
+    mocker.patch("aws_eks_helm_deploy.cli.UpgradeAction.run", _fake_run)
+    from aws_eks_helm_deploy.cli import main
+
+    assert main() == 0
+    assert seen == [_raise_on_sigterm]
+    assert signal.getsignal(signal.SIGTERM) == sentinel
+
+
+@pytest.mark.unit
+def test_main_restores_sigterm_handler_when_run_raises_system_exit(
+    mocker: MockerFixture, _fake_strategy: object
+) -> None:
+    """A SystemExit(143) from the handler propagates and the old handler is restored."""
+    import signal
+
+    from aws_eks_helm_deploy.cli import main
+
+    sentinel = signal.getsignal(signal.SIGTERM)
+    mocker.patch("aws_eks_helm_deploy.cli.UpgradeAction.run", side_effect=SystemExit(143))
+
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+
+    assert exc_info.value.code == 143
+    assert signal.getsignal(signal.SIGTERM) == sentinel
+
+
+@pytest.mark.unit
+def test_sigterm_handler_raises_system_exit_143() -> None:
+    """The handler converts SIGTERM into SystemExit(128 + 15)."""
+    from aws_eks_helm_deploy.cli import _raise_on_sigterm
+
+    with pytest.raises(SystemExit) as exc_info:
+        _raise_on_sigterm(15, None)
+    assert exc_info.value.code == 143

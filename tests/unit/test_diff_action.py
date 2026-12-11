@@ -338,7 +338,7 @@ def test_diff_action_maps_helm_launch_oserror_to_helm_execution_error(
     _patch_all_happy(mocker)
     mocker.patch("aws_eks_helm_deploy.actions.diff.HelmClient", HelmClient)
     mocker.patch(
-        "aws_eks_helm_deploy.helm.client.subprocess.run",
+        "aws_eks_helm_deploy.helm.client.subprocess.Popen",
         side_effect=FileNotFoundError(2, "No such file", "helm"),
     )
 
