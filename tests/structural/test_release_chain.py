@@ -1,8 +1,8 @@
 """Structural tests for the release chain (#129).
 
 Covers: release-please -> release.yml hand-off (GITHUB_TOKEN tags do not fire
-push events), release.yml checkout of the requested tag, and the derived
-major version in docs.yml.
+push events), release.yml checkout of the requested tag, the SBOM upload to
+the draft release, and the derived major version in docs.yml.
 """
 
 from __future__ import annotations
@@ -102,6 +102,31 @@ def test_release_tag_resolution_does_not_rely_on_event_name() -> None:
     text = (WORKFLOWS / "release.yml").read_text()
     assert "github.event_name" not in text
     assert text.count("TAG_INPUT: ${{ inputs.tag }}") == 2
+
+
+# --- release.yml attaches SBOMs to the draft release -------------------------
+
+
+RELEASE_UPDATE_STEP = "Update GitHub Release with supply-chain artifacts"
+
+
+def _release_update_script() -> str:
+    steps = _load("release.yml")["jobs"]["sign-and-attest"]["steps"]
+    (step,) = (s for s in steps if s.get("name") == RELEASE_UPDATE_STEP)
+    return str(step["run"])
+
+
+def test_release_yml_uploads_sboms_before_publishing_the_draft() -> None:
+    """Immutable releases reject asset uploads once published, so upload to the draft first."""
+    script = _release_update_script()
+    assert script.index("gh release upload") < script.index('gh release edit "$TAG" --draft=false')
+
+
+def test_release_yml_leaves_published_immutable_releases_alone() -> None:
+    """A re-release of a published immutable release must not fail on the asset upload."""
+    script = _release_update_script()
+    assert "isImmutable" in script
+    assert script.index('"$IS_IMMUTABLE" == "true"') < script.index("gh release upload")
 
 
 # --- docs.yml derives the major ----------------------------------------------

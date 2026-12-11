@@ -281,29 +281,41 @@ jobs:
           push-to-registry: true
 
       - name: Update GitHub Release with supply-chain artifacts
-        # release-please already created the Release on PR merge; we just upload
-        # supply-chain artifacts and amend the notes (idempotent — works whether
-        # release-please pre-created the Release or this is a workflow_dispatch re-run).
+        # release-please creates the Release as a draft and pushes the tag first
+        # (`draft` and `force-tag-creation` in .release-please-config.json). The
+        # repository uses immutable releases, which reject asset uploads once a
+        # Release is published, so the SBOMs are attached while it is a draft and
+        # the Release is published afterwards.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_REF: ${{ steps.manifest.outputs.image-ref }}
           VERSION: ${{ steps.tags.outputs.version }}
         run: |
           set -euo pipefail
-          # Cosign 2.x stores signatures + attestations as OCI artifacts in the
+          TAG="v${VERSION}"
+          # Cosign stores signatures and attestations as OCI artifacts in the
           # registry alongside the image. Only the raw SBOM JSON files are
           # attached to the GitHub Release for human convenience; the canonical
           # supply-chain artifacts (signature, cert, Rekor entry, attestations)
           # live at ${IMAGE_REF} and are fetched via `cosign verify*`.
-          if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            gh release upload "v${VERSION}" \
-              sbom.spdx.json sbom.cyclonedx.json \
-              --clobber
-            gh release edit "v${VERSION}" --notes-file <(gh release view "v${VERSION}" --json body --jq .body; echo -e "\n\n## Supply chain artifacts\n\n- Manifest: \`${IMAGE_REF}\`\n- Cosign verify: \`cosign verify --certificate-identity-regexp '^https://github.com/${{ github.repository }}/' --certificate-oidc-issuer https://token.actions.githubusercontent.com ${IMAGE_REF}\`\n- SBOM (SPDX): \`cosign verify-attestation --type spdxjson ${IMAGE_REF}\`\n- SBOM (CycloneDX): \`cosign verify-attestation --type cyclonedx ${IMAGE_REF}\`")
-          else
-            echo "WARNING: GitHub Release v${VERSION} not found — release-please may have failed or this is workflow_dispatch" >&2
-            gh release create "v${VERSION}" --title "v${VERSION}" --generate-notes \
+          if ! STATE=$(gh release view "$TAG" --json isDraft,isImmutable --jq '"\(.isDraft) \(.isImmutable)"' 2>/dev/null); then
+            echo "WARNING: GitHub Release ${TAG} not found — release-please may have failed or this is workflow_dispatch" >&2
+            gh release create "$TAG" --title "$TAG" --generate-notes \
               sbom.spdx.json sbom.cyclonedx.json
+            exit 0
+          fi
+          read -r IS_DRAFT IS_IMMUTABLE <<< "$STATE"
+          if [[ "$IS_IMMUTABLE" == "true" ]]; then
+            echo "::notice::Release ${TAG} is published and immutable, so its assets and notes stay unchanged. The signature, SBOM attestations and provenance for ${IMAGE_REF} are in the registry."
+            exit 0
+          fi
+          gh release upload "$TAG" \
+            sbom.spdx.json sbom.cyclonedx.json \
+            --clobber
+          gh release edit "$TAG" --notes-file <(gh release view "$TAG" --json body --jq .body; echo -e "\n\n## Supply chain artifacts\n\n- Manifest: \`${IMAGE_REF}\`\n- Cosign verify: \`cosign verify --certificate-identity-regexp '^https://github.com/${{ github.repository }}/' --certificate-oidc-issuer https://token.actions.githubusercontent.com ${IMAGE_REF}\`\n- SBOM (SPDX): \`cosign verify-attestation --type spdxjson ${IMAGE_REF}\`\n- SBOM (CycloneDX): \`cosign verify-attestation --type cyclonedx ${IMAGE_REF}\`")
+          if [[ "$IS_DRAFT" == "true" ]]; then
+            # Publishing locks the assets and the tag of an immutable release.
+            gh release edit "$TAG" --draft=false
           fi
 
   benchmark-cold-start:

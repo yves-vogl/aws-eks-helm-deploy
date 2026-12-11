@@ -42,7 +42,12 @@ merge the release PR.
 
 ## 3. What the merge triggers
 
-Merging the release PR makes release-please create the tag `vX.Y.Z` and the GitHub release.
+Merging the release PR makes release-please push the tag `vX.Y.Z` and create the GitHub
+release as a draft (`draft` and `force-tag-creation` in `.release-please-config.json`).
+The repository uses immutable releases: once a release is published, GitHub rejects new
+assets and the tag cannot move, so the assets have to be attached while the release is a
+draft.
+
 Tags created with `GITHUB_TOKEN` do not start other workflows, so the `publish` job in
 `release-please.yml` calls `.github/workflows/release.yml` directly (`workflow_call`) with
 that tag. `release.yml` then:
@@ -50,9 +55,10 @@ that tag. `release.yml` then:
 1. builds `linux/amd64` on `ubuntu-24.04` and `linux/arm64` on `ubuntu-24.04-arm` and pushes each image by digest to `ghcr.io/yves-vogl/aws-eks-helm-deploy`;
 2. assembles the multi-arch manifest and tags it `X.Y.Z`, `X` (the major) and `latest`;
 3. signs the manifest with cosign (keyless);
-4. generates SPDX and CycloneDX SBOMs, attaches them as cosign attestations and uploads the files to the GitHub release;
+4. generates SPDX and CycloneDX SBOMs and attaches them as cosign attestations;
 5. attaches GitHub build provenance (`actions/attest-build-provenance`);
-6. runs a cold-start benchmark against the published image.
+6. uploads the SBOM files to the draft release, adds the verification commands to its notes and publishes it;
+7. runs a cold-start benchmark against the published image.
 
 The docs workflow (`docs.yml`) deploys `main` with `mike` under the current major version
 (read from `.release-please-manifest.json`) and moves the `latest` alias.
@@ -70,8 +76,10 @@ existing tag:
 gh workflow run release.yml --repo yves-vogl/aws-eks-helm-deploy -f tag=vX.Y.Z
 ```
 
-The workflow checks out that tag, rebuilds, and re-applies the tags, signatures,
-attestations and release assets. A tag push of `v*` also starts `release.yml`.
+The workflow checks out that tag, rebuilds, and re-applies the image tags, signatures and
+attestations. A published release is immutable, so its assets and notes stay as they are;
+the workflow logs a notice instead of uploading. A tag push of `v*` also starts
+`release.yml`.
 
 ## 5. Verifying an image
 

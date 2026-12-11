@@ -142,6 +142,16 @@ def test_pipe_yml_image_line_is_annotated_for_release_please() -> None:
     ), lines[0]
 
 
+def test_releases_are_drafts_with_the_tag_created_up_front(config: dict[str, Any]) -> None:
+    """release.yml attaches the SBOMs to a draft, because immutable releases lock assets.
+
+    Without ``force-tag-creation`` GitHub creates the tag only when the draft is published,
+    and release.yml could not check out the tag it is called with.
+    """
+    assert config["draft"] is True
+    assert config["force-tag-creation"] is True
+
+
 def test_init_fallback_is_out_of_reach_of_the_python_updater() -> None:
     """release-please rewrites quoted ``__version__ = "x.y.z"``; the dev fallback must not match."""
     assert not _PYTHON_UPDATER_PATTERN.search(INIT_PY.read_text())
