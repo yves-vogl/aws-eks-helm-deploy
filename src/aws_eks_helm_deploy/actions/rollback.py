@@ -79,8 +79,9 @@ class RollbackAction:
     def run(self, pipe: PipeIO) -> int:
         """Execute the rollback chain. Returns 0 on success, exc.exit_code on PipeError.
 
-        Only OSError is caught here (wrapped as KubeconfigError). All other typed
-        PipeErrors propagate to cli.py's except PipeError handler.
+        An OSError raised while writing or cleaning up the kubeconfig is wrapped as
+        KubeconfigError (an OSError from launching helm is raised by HelmClient as
+        HelmExecutionError). All other typed PipeErrors propagate to cli.py.
         """
         s = self._settings
 
@@ -158,7 +159,7 @@ class RollbackAction:
     ) -> None:
         """Execute pre-flight check then helm rollback. Raises on pre-flight failure."""
         # Pre-flight: fetch history and validate target revision
-        history = client.history(release=release, namespace=namespace)
+        history = client.history(release=release, namespace=namespace, timeout=timeout)
 
         target = next((r for r in history if r.revision == revision), None)
         if target is None:

@@ -160,8 +160,8 @@ class Settings(BaseSettings):
     # PIPE-05 (D5): adds --wait --rollback-on-failure --description "pipe:safe-upgrade" to helm
     # upgrade argv. (Helm 3 used --atomic; helm 4 renamed it to --rollback-on-failure — issue #70.)
     safe_upgrade: bool = Field(default=False, alias="SAFE_UPGRADE")
-    # PIPE-04 (D5): target revision for ACTION=rollback; ge=0 mirrors history_max constraint
-    revision: int | None = Field(default=None, ge=0, alias="REVISION")
+    # Target revision for ACTION=rollback. Helm revisions start at 1, so 0 can never match.
+    revision: int | None = Field(default=None, ge=1, alias="REVISION")
 
     @classmethod
     def settings_customise_sources(

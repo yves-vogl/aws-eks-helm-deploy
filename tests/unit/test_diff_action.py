@@ -328,6 +328,26 @@ def test_diff_action_full_eks_path_wraps_os_error_as_kubeconfig_error(
     assert "permission denied" in str(exc_info.value)
 
 
+@pytest.mark.unit
+def test_diff_action_maps_helm_launch_oserror_to_helm_execution_error(
+    mocker: MockerFixture,
+) -> None:
+    """OSError from starting helm is a HelmExecutionError (exit 5), not a KubeconfigError."""
+    from aws_eks_helm_deploy.helm.client import HelmClient
+
+    _patch_all_happy(mocker)
+    mocker.patch("aws_eks_helm_deploy.actions.diff.HelmClient", HelmClient)
+    mocker.patch(
+        "aws_eks_helm_deploy.helm.client.subprocess.run",
+        side_effect=FileNotFoundError(2, "No such file", "helm"),
+    )
+
+    with pytest.raises(HelmExecutionError) as exc_info:
+        DiffAction(_make_settings()).run(mocker.MagicMock())
+
+    assert exc_info.value.exit_code == 5
+
+
 # ---------------------------------------------------------------------------
 # PIPE-03: PR-comment integration tests (DiffAction -> post_diff_comment wiring)
 # ---------------------------------------------------------------------------
@@ -365,6 +385,8 @@ def test_pr_comment_post_called_when_all_gates_met(
     assert call_kwargs["repo_slug"] == "my-repo"
     assert call_kwargs["pr_id"] == "7"
     assert call_kwargs["diff_text"] == diff_output
+    assert call_kwargs["release"] == settings.release_name
+    assert call_kwargs["cluster"] == "test-cluster"
     assert call_kwargs["token"] == "tok-plain"  # noqa: S105 -- test fixture value
     assert isinstance(call_kwargs["token"], str)
 

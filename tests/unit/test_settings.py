@@ -522,16 +522,18 @@ def test_revision_env_positive_int_sets_field(monkeypatch: pytest.MonkeyPatch) -
 
 
 @pytest.mark.unit
-def test_revision_env_zero_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """REVISION=0 is valid; ge=0 constraint permits zero (mirrors history_max=0 pattern)."""
+def test_revision_env_zero_raises_validation_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """REVISION=0 is rejected: helm revisions start at 1 (ge=1)."""
+    import pydantic
+
     monkeypatch.setenv("REVISION", "0")
-    s = Settings()
-    assert s.revision == 0
+    with pytest.raises(pydantic.ValidationError):
+        Settings()
 
 
 @pytest.mark.unit
 def test_revision_env_negative_raises_validation_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """REVISION=-1 raises pydantic ValidationError (ge=0 constraint mirrors history_max)."""
+    """REVISION=-1 raises pydantic ValidationError (ge=1 constraint)."""
     import pydantic
 
     monkeypatch.setenv("REVISION", "-1")

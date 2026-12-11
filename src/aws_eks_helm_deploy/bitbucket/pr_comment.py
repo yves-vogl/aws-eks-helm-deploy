@@ -129,6 +129,8 @@ def post_diff_comment(
     pr_id: str,
     diff_text: str,
     token: str,
+    release: str,
+    cluster: str,
 ) -> None:
     """Post (or update) the helm diff as a single idempotent Bitbucket PR comment.
 
@@ -145,6 +147,8 @@ def post_diff_comment(
         repo_slug: Repository slug (from ``BITBUCKET_REPO_SLUG`` env var).
         pr_id:     Pull-request ID string (from ``BITBUCKET_PR_ID`` env var).
         diff_text: Redacted diff text to embed in the comment body.
+        release:   Helm release name shown in the comment header.
+        cluster:   Cluster name shown in the comment header.
         token:     Bitbucket App Password or access token (plain string after
                    SecretStr unwrap at the single call site in ``DiffAction``).
     """
@@ -187,7 +191,10 @@ def post_diff_comment(
     # Step 3: Build the comment body (marker on line 1 per D3 contract).
     comment_payload: dict[str, Any] = {
         "content": {
-            "raw": (f"{MARKER}\n## helm diff for release on cluster\n\n```diff\n{diff_text}\n```")
+            "raw": (
+                f"{MARKER}\n## helm diff for `{release}` on `{cluster}`\n\n"
+                f"```diff\n{diff_text}\n```"
+            )
         }
     }
 

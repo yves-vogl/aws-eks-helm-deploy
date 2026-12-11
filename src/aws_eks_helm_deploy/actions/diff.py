@@ -75,8 +75,9 @@ class DiffAction:
     def run(self, pipe: PipeIO) -> int:
         """Execute the diff chain. Returns 0 on success, exc.exit_code on PipeError.
 
-        Only OSError is caught here (wrapped as KubeconfigError). All other typed
-        PipeErrors propagate to cli.py's except PipeError handler.
+        An OSError raised while writing or cleaning up the kubeconfig is wrapped as
+        KubeconfigError (an OSError from launching helm is raised by HelmClient as
+        HelmExecutionError). All other typed PipeErrors propagate to cli.py.
         """
         s = self._settings
 
@@ -158,11 +159,11 @@ class DiffAction:
                 duration_ms=duration_ms,
             )
             # PIPE-03: optionally post the diff to the Bitbucket PR (D3).
-            self._maybe_post_pr_comment(diff_text)
+            self._maybe_post_pr_comment(diff_text, s.release_name, cluster_name)
             pipe.success(f"{header}\n\n{diff_text}")
         return 0
 
-    def _maybe_post_pr_comment(self, diff_text: str) -> None:
+    def _maybe_post_pr_comment(self, diff_text: str, release: str, cluster_name: str) -> None:
         """Post the diff as a Bitbucket PR comment when all 5 gate conditions are met.
 
         Gate conditions (CONTEXT D3):
@@ -194,6 +195,8 @@ class DiffAction:
                     repo_slug=repo_slug,
                     pr_id=pr_id,
                     diff_text=diff_text,
+                    release=release,
+                    cluster=cluster_name,
                     token=s.bitbucket_token.get_secret_value(),
                 )
             except Exception:

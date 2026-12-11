@@ -337,6 +337,42 @@ def test_rollback_action_wraps_oserror_as_kubeconfig_error(
 
 
 @pytest.mark.unit
+def test_rollback_action_maps_helm_launch_oserror_to_helm_execution_error(
+    mocker: MockerFixture,
+) -> None:
+    """OSError from starting helm is a HelmExecutionError (exit 5), not a KubeconfigError."""
+    from aws_eks_helm_deploy.actions.rollback import RollbackAction
+    from aws_eks_helm_deploy.errors import HelmExecutionError
+    from aws_eks_helm_deploy.helm.client import HelmClient
+
+    _patch_all_happy(mocker)
+    mocker.patch("aws_eks_helm_deploy.actions.rollback.HelmClient", HelmClient)
+    mocker.patch(
+        "aws_eks_helm_deploy.helm.client.subprocess.run",
+        side_effect=FileNotFoundError(2, "No such file", "helm"),
+    )
+
+    with pytest.raises(HelmExecutionError) as exc_info:
+        RollbackAction(_make_settings(revision=1)).run(mocker.MagicMock())
+
+    assert exc_info.value.exit_code == 5
+
+
+@pytest.mark.unit
+def test_rollback_action_passes_timeout_to_history(mocker: MockerFixture) -> None:
+    """The pre-flight history call receives the configured TIMEOUT."""
+    from aws_eks_helm_deploy.actions.rollback import RollbackAction
+
+    mocks = _patch_all_happy(mocker)
+
+    RollbackAction(_make_settings(revision=1, timeout="90s")).run(mocker.MagicMock())
+
+    mocks["helm_client_cls"].return_value.history.assert_called_once_with(
+        release="test-release", namespace="default", timeout="90s"
+    )
+
+
+@pytest.mark.unit
 def test_rollback_action_does_not_call_select_chart_source(
     mocker: MockerFixture,
 ) -> None:

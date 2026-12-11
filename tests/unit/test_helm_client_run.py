@@ -336,7 +336,7 @@ def test_history_parses_json_into_helm_revision_list(mocker: Any) -> None:
         _PATCH_TARGET,
         return_value=CompletedProcess(args=[], returncode=0, stdout=json_stdout, stderr=""),
     )
-    result = _client().history("rel", "ns")
+    result = _client().history("rel", "ns", "600s")
     assert len(result) == 2
     assert result[0].revision == 1
     assert result[0].status == "superseded"
@@ -350,7 +350,7 @@ def test_history_invokes_correct_argv(mocker: Any) -> None:
         _PATCH_TARGET,
         return_value=CompletedProcess(args=[], returncode=0, stdout="[]", stderr=""),
     )
-    _client().history("rel", "ns")
+    _client().history("rel", "ns", "600s")
     expected_argv = [
         "helm",
         "history",
@@ -375,7 +375,7 @@ def test_history_non_zero_returncode_raises_helm_execution_error(mocker: Any) ->
         ),
     )
     with pytest.raises(HelmExecutionError) as exc_info:
-        _client().history("rel", "ns")
+        _client().history("rel", "ns", "600s")
     assert exc_info.value.exit_code == 5
 
 
@@ -386,7 +386,7 @@ def test_history_empty_list(mocker: Any) -> None:
         _PATCH_TARGET,
         return_value=CompletedProcess(args=[], returncode=0, stdout="[]", stderr=""),
     )
-    result = _client().history("rel", "ns")
+    result = _client().history("rel", "ns", "600s")
     assert result == []
 
 
@@ -402,7 +402,7 @@ def test_history_returns_helm_revision_instances(mocker: Any) -> None:
         _PATCH_TARGET,
         return_value=CompletedProcess(args=[], returncode=0, stdout=json_stdout, stderr=""),
     )
-    result = _client().history("rel", "default")
+    result = _client().history("rel", "default", "600s")
     assert len(result) == 1
     assert isinstance(result[0], HelmRevision)
     assert result[0].revision == 5
@@ -890,7 +890,7 @@ def test_history_routes_stdout_and_stderr_through_redactor(mocker: Any) -> None:
         kubeconfig_path=pathlib.Path("/tmp/test-kubeconfig.yaml"),
         redactor=tracking_redactor,
     )
-    client.history("rel", "ns")
+    client.history("rel", "ns", "600s")
     assert json_stdout in stdout_calls, "tracking_redactor was not called with raw stdout"
 
     # Sub-case 2: error path — redactor receives stderr.
@@ -900,7 +900,7 @@ def test_history_routes_stdout_and_stderr_through_redactor(mocker: Any) -> None:
         return_value=CompletedProcess(args=[], returncode=1, stdout="", stderr=raw_stderr),
     )
     with pytest.raises(HelmExecutionError):
-        client.history("rel", "ns")
+        client.history("rel", "ns", "600s")
     assert raw_stderr in stderr_calls, "tracking_redactor was not called with raw stderr"
 
 
@@ -941,16 +941,18 @@ def test_diff_success_exit_0_returns_redacted_stdout(mocker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_diff_success_exit_1_returns_redacted_stdout(mocker: Any) -> None:
-    """returncode=1 (differences exist) is SUCCESS — returns the redacted diff text."""
-    diff_text = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n"
+def test_diff_failure_exit_1_raises_helm_execution_error(mocker: Any) -> None:
+    """returncode=1 is a helm-diff error (no --detailed-exitcode) and must not pass silently."""
     mocker.patch(
         _PATCH_TARGET,
-        return_value=CompletedProcess(args=[], returncode=1, stdout=diff_text, stderr=""),
+        return_value=CompletedProcess(
+            args=[], returncode=1, stdout="", stderr="Error: failed to render chart"
+        ),
     )
-    # Must NOT raise; must return the diff content
-    result = _client().diff("r", _stub_chart(), "default", [], [], "600s")
-    assert result == diff_text
+    with pytest.raises(HelmExecutionError) as exc_info:
+        _client().diff("r", _stub_chart(), "default", [], [], "600s")
+    assert exc_info.value.exit_code == 5
+    assert "returned 1" in str(exc_info.value)
 
 
 @pytest.mark.unit
@@ -1160,3 +1162,50 @@ def test_upgrade_install_safe_upgrade_true_argv_contains_description_marker(
     assert "--wait" in argv_passed
     assert "--rollback-on-failure" in argv_passed
     assert "--atomic" not in argv_passed
+
+
+# ---------------------------------------------------------------------------
+# history timeout + launch failures (OSError)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_history_passes_parsed_timeout_to_subprocess(mocker: Any) -> None:
+    """history() forwards the configured TIMEOUT (in seconds) to subprocess.run."""
+    mock_run = mocker.patch(
+        _PATCH_TARGET,
+        return_value=CompletedProcess(args=[], returncode=0, stdout="[]", stderr=""),
+    )
+    _client().history("rel", "ns", "2m")
+    assert mock_run.call_args.kwargs["timeout"] == 120
+
+
+@pytest.mark.unit
+def test_history_timeout_raises_helm_timeout_error(mocker: Any) -> None:
+    """A hung helm history raises HelmTimeoutError (exit_code=6) instead of blocking."""
+    mocker.patch(_PATCH_TARGET, side_effect=subprocess.TimeoutExpired(cmd=["helm"], timeout=60))
+    with pytest.raises(HelmTimeoutError) as exc_info:
+        _client().history("rel", "ns", "60s")
+    assert exc_info.value.exit_code == 6
+    assert "helm history timed out after 60s" in str(exc_info.value)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("method", ["upgrade", "history", "diff", "rollback"])
+def test_os_error_launching_helm_raises_helm_execution_error(mocker: Any, method: str) -> None:
+    """A missing helm binary maps to HelmExecutionError (exit 5), not an OSError."""
+    mocker.patch(_PATCH_TARGET, side_effect=FileNotFoundError(2, "No such file", "helm"))
+    client = _client()
+    calls = {
+        "upgrade": lambda: client.upgrade_install(
+            "r", _stub_chart(), "default", [], [], None, "600s"
+        ),
+        "history": lambda: client.history("r", "default", "600s"),
+        "diff": lambda: client.diff("r", _stub_chart(), "default", [], [], "600s"),
+        "rollback": lambda: client.rollback("r", 1, "default", "600s"),
+    }
+    with pytest.raises(HelmExecutionError) as exc_info:
+        calls[method]()
+    assert exc_info.value.exit_code == 5
+    assert f"failed to start helm {method}" in str(exc_info.value)
+    assert isinstance(exc_info.value.__cause__, FileNotFoundError)
