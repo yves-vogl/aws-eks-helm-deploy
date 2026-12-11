@@ -83,9 +83,7 @@ def _build_settings(
 def _mock_pipe() -> MagicMock:
     """Return a MagicMock with spec=PipeIO for asserting .success/.fail calls.
 
-    Uses MagicMock(spec=PipeIO) to avoid booting bitbucket-pipes-toolkit's
-    real Pipe (which requires a pipe.yml + schema). The integration test scope
-    is the HELM PATH, not the pipe-io plumbing (Deviation 4).
+    The integration test scope is the helm path, not the status-line output.
     """
     return MagicMock(spec=PipeIO)
 

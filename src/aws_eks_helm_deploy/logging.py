@@ -16,6 +16,7 @@ import sys
 from typing import cast
 
 import structlog
+from structlog.tracebacks import ExceptionDictTransformer
 
 from aws_eks_helm_deploy.settings import Settings
 
@@ -71,14 +72,20 @@ def configure_logging(settings: Settings) -> None:
         # whenever bind_safe_context() has been called at the action entry point.
         processors = [
             *shared_processors,
-            structlog.processors.dict_tracebacks,
+            # structlog's stock dict_tracebacks renders every frame's local variables
+            # (show_locals defaults to True), which would put tokens and keys into logs.
+            structlog.processors.ExceptionRenderer(ExceptionDictTransformer(show_locals=False)),
             structlog.processors.JSONRenderer(),
         ]
     else:
         # Human-readable default — colored ConsoleRenderer for developer ergonomics.
         processors = [
             *shared_processors,
-            structlog.dev.ConsoleRenderer(colors=True),
+            # plain_traceback: the default formatter switches to rich when it is
+            # installed, and rich prints frame locals.
+            structlog.dev.ConsoleRenderer(
+                colors=True, exception_formatter=structlog.dev.plain_traceback
+            ),
         ]
 
     structlog.configure(

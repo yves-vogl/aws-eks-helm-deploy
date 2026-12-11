@@ -182,3 +182,43 @@ def test_helm_diff_works_without_git(built_image: str) -> None:
     assert result.returncode == 0, (
         f"helm diff version failed after git removal — plugin broken:\n{result.stderr}"
     )
+
+
+@pytest.mark.acceptance
+def test_unreachable_cluster_exits_with_code_3(built_image: str) -> None:
+    """The container's exit status carries the typed exit code (3 = cluster unreachable).
+
+    Regression: bitbucket-pipes-toolkit's fail() called sys.exit(1), so every failure
+    left the container with status 1 regardless of the documented code.
+    AWS_ENDPOINT_URL points boto3 at a closed local port, so no AWS account is needed.
+    """
+    result = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "-e",
+            "AWS_ACCESS_KEY_ID=acceptance-test-key-id",
+            "-e",
+            "AWS_SECRET_ACCESS_KEY=acceptance-test-not-a-secret",
+            "-e",
+            "AWS_ENDPOINT_URL=http://127.0.0.1:9",
+            "-e",
+            "AWS_MAX_ATTEMPTS=1",
+            "-e",
+            "CLUSTER_NAME=acceptance",
+            "-e",
+            "CHART=./chart",
+            "-e",
+            "RELEASE_NAME=acceptance",
+            built_image,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 3, (
+        f"expected exit 3, got {result.returncode}\nstdout:\n{result.stdout}\n"
+        f"stderr:\n{result.stderr}"
+    )
+    assert "EKS describe_cluster failed" in result.stdout

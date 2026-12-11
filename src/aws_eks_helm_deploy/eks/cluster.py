@@ -9,10 +9,9 @@ passed through verbatim per Pitfall 1 — do NOT base64-decode it before writing
 to the kubeconfig. The certificate-authority-data field in the kubeconfig expects
 the already-base64-encoded form returned by the EKS API.
 
-Session contract: this module accepts a pre-constructed boto3.Session. Session
-credential validity is the CALLER's responsibility (Plan 03-04's composition root
-validates upstream via select_strategy). NoCredentialsError and similar session
-errors propagate unmodified and are caught by cli.main()'s top-level except.
+Session contract: this module accepts a pre-constructed boto3.Session. Every botocore
+error from describe_cluster (API errors as well as connection or credential failures)
+is raised as ClusterAccessError, exit code 3.
 """
 
 from __future__ import annotations
@@ -80,6 +79,10 @@ def get_cluster_access(
         code: str = exc.response["Error"]["Code"]
         message: str = exc.response["Error"]["Message"]
         raise ClusterAccessError(f"EKS describe_cluster failed [{code}]: {message}") from exc
+    except botocore.exceptions.BotoCoreError as exc:
+        # Connection, DNS, TLS and credential-resolution failures: the cluster API is
+        # unreachable, which is exactly what exit code 3 reports.
+        raise ClusterAccessError(f"EKS describe_cluster failed: {exc}") from exc
     cluster = resp["cluster"]
     return ClusterAccess(
         name=cluster_name,

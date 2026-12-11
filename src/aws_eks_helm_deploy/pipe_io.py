@@ -1,45 +1,41 @@
-"""Thin adapter around bitbucket-pipes-toolkit for success/fail output.
+"""Final success or failure line of a pipe run.
 
-STUB MODULE: This is a deliberate Phase 1 placeholder. The Pipe instance is
-initialized lazily without schema validation. Phase 2 will replace this with
-a schema-driven adapter using Pipe(pipe_metadata=..., schema=...) once the
-CLUSTER_NAME-required schema exists.
-
-The only consumer-facing contract is:
-  - success(message: str) -> None
-  - fail(message: str) -> None
+Prints the same green check / red cross lines as bitbucket-pipes-toolkit, without
+its side effects: the toolkit's ``fail()`` calls ``sys.exit(1)``, which would hide
+the typed exit code that ``cli.main()`` returns.
 """
 
 from __future__ import annotations
 
-import bitbucket_pipes_toolkit  # type: ignore[import-untyped]
-from bitbucket_pipes_toolkit import Pipe
+import sys
+from typing import Final, TextIO
+
+_GREEN: Final[str] = "\033[32m"
+_RED: Final[str] = "\033[31m"
+_RESET: Final[str] = "\033[0m"
 
 
 class PipeIO:
-    """Adapter around bitbucket-pipes-toolkit Pipe for success/fail messaging."""
+    """Writes the final status line of a run to stdout.
 
-    def __init__(self, *, pipe_metadata_path: str = "pipe.yml") -> None:
-        """Initialise the adapter. The Pipe instance is created lazily on first use."""
-        self._pipe_metadata_path = pipe_metadata_path
-        self._pipe: Pipe | None = None
+    Args:
+        stream: Where to write. Defaults to ``sys.stdout``, resolved at write time
+            so pytest's ``capsys`` sees the output.
+    """
 
-    def _get_pipe(self) -> Pipe:
-        if self._pipe is None:
-            self._pipe = Pipe(pipe_metadata=self._pipe_metadata_path, schema={})
-        return self._pipe
+    def __init__(self, stream: TextIO | None = None) -> None:
+        self._stream = stream
+
+    def _write(self, line: str) -> None:
+        print(line, file=self._stream or sys.stdout, flush=True)
 
     def success(self, message: str) -> None:
-        """Emit a success message via the bitbucket-pipes-toolkit success channel."""
-        self._get_pipe().success(message=message)
+        """Print a green ``✔ <message>`` line."""
+        self._write(f"{_GREEN}✔ {message}{_RESET}")
 
     def fail(self, message: str) -> None:
-        """Emit a failure message via the bitbucket-pipes-toolkit fail channel."""
-        self._get_pipe().fail(message=message)
+        """Print a red ``✖ <message>`` line. Does not exit; the caller returns the code."""
+        self._write(f"{_RED}✖ {message}{_RESET}")
 
 
 __all__ = ["PipeIO"]
-
-# Silence the unused import — bitbucket_pipes_toolkit is imported for side effects
-# (toolkit registration) and to verify 3.13 compat at module load time.
-_ = bitbucket_pipes_toolkit
