@@ -165,3 +165,13 @@ def test_lint_job_checks_lockfile_is_in_sync(ci_workflow: dict[str, Any]) -> Non
     steps: list[dict[str, Any]] = ci_workflow["jobs"]["lint-typecheck"]["steps"]
     runs = [str(step.get("run", "")).strip() for step in steps]
     assert "uv lock --check" in runs, f"lint-typecheck steps lack `uv lock --check`: {runs}"
+
+
+def test_acceptance_job_allows_an_uncached_image_build(ci_workflow: dict[str, Any]) -> None:
+    """The acceptance job builds the image from scratch (Go source builds, no cache).
+
+    A 5-minute limit cancelled the build whenever a Dockerfile change invalidated the
+    Go layers, which failed every PR touching the image.
+    """
+    timeout = ci_workflow["jobs"]["acceptance"]["timeout-minutes"]
+    assert timeout >= 15, f"acceptance timeout-minutes={timeout} is too short for a cold build"
