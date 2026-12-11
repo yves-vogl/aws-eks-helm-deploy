@@ -537,10 +537,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#need-static-aws-keys-for-now" class="md-nav__link">
+  <a href="#static-aws-keys" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Need static AWS keys for now?
+        Static AWS keys
       
     </span>
   </a>
@@ -548,10 +548,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#more-copy-paste-ready-snippets" class="md-nav__link">
+  <a href="#more-examples" class="md-nav__link">
     <span class="md-ellipsis">
       
-        More copy-paste-ready snippets
+        More examples
       
     </span>
   </a>
@@ -917,10 +917,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#need-static-aws-keys-for-now" class="md-nav__link">
+  <a href="#static-aws-keys" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Need static AWS keys for now?
+        Static AWS keys
       
     </span>
   </a>
@@ -928,10 +928,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#more-copy-paste-ready-snippets" class="md-nav__link">
+  <a href="#more-examples" class="md-nav__link">
     <span class="md-ellipsis">
       
-        More copy-paste-ready snippets
+        More examples
       
     </span>
   </a>
@@ -981,9 +981,9 @@
 
 
 <h1 id="quickstart">Quickstart<a class="headerlink" href="#quickstart" title="Permanent link">&para;</a></h1>
-<p>Drop the snippet below into your <code>bitbucket-pipelines.yml</code>. It uses <strong>OIDC</strong> so
-no AWS access keys ever land in your pipeline. The IAM trust policy that pairs
-with it lives in the <a href="../../guides/oidc-setup/">OIDC setup guide</a>.</p>
+<p>Add the step below to your <code>bitbucket-pipelines.yml</code>. It uses OIDC, so no AWS access
+keys are stored in Bitbucket. The matching IAM trust policy is in the
+<a href="../../guides/oidc-setup/">OIDC setup guide</a>.</p>
 <div class="highlight"><pre><span></span><code><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">atlassian/default-image:4</span>
 
 <span class="nt">pipelines</span><span class="p">:</span>
@@ -994,7 +994,7 @@ with it lives in the <a href="../../guides/oidc-setup/">OIDC setup guide</a>.</p
 <span class="w">          </span><span class="nt">deployment</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">production</span>
 <span class="w">          </span><span class="nt">oidc</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">                                     </span><span class="c1"># Bitbucket sets BITBUCKET_STEP_OIDC_TOKEN</span>
 <span class="w">          </span><span class="nt">script</span><span class="p">:</span>
-<span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2</span>
+<span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:3</span>
 <span class="w">              </span><span class="nt">variables</span><span class="p">:</span>
 <span class="w">                </span><span class="nt">OIDC_AUDIENCE</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">$OIDC_AUDIENCE</span><span class="w">            </span><span class="c1"># ari:cloud:bitbucket::workspace/&lt;UUID&gt;</span>
 <span class="w">                </span><span class="nt">ROLE_ARN</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">$DEPLOY_ROLE_ARN</span>
@@ -1008,20 +1008,20 @@ with it lives in the <a href="../../guides/oidc-setup/">OIDC setup guide</a>.</p
 <span class="w">                </span><span class="nt">WAIT</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span>
 <span class="w">                </span><span class="nt">TIMEOUT</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10m</span>
 </code></pre></div>
+<p><code>CLUSTER_NAME</code>, <code>CHART</code> and <code>RELEASE_NAME</code> are required. <code>WAIT: "true"</code> adds <code>--wait</code> to
+<code>helm upgrade</code>, and <code>TIMEOUT</code> is passed to helm as <code>--timeout</code>.</p>
 <div class="admonition tip">
 <p class="admonition-title">Image pinning</p>
-<p>Pin the pipe to <code>:2</code> (rolling major) or to a specific version like
-<code>:2.0.0</code>. <code>:latest</code> is also published but pinning to a major is the
-recommended pattern — you get patch + minor updates automatically while
-a major-version bump always requires an explicit migration step.</p>
+<p>Tags are <code>X.Y.Z</code>, <code>X</code> (rolling major) and <code>latest</code>. Pin a patch tag such as <code>3.0.0</code> for
+production, or use <code>:3</code> to receive patch and minor updates automatically. Avoid <code>latest</code> in
+pipelines: it moves across majors.</p>
 </div>
-<h2 id="need-static-aws-keys-for-now">Need static AWS keys for now?<a class="headerlink" href="#need-static-aws-keys-for-now" title="Permanent link">&para;</a></h2>
-<p>If OIDC isn't an option yet, the <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/tree/main/examples/basic"><code>examples/basic/</code></a>
-snippet has the same shape with <code>AWS_ACCESS_KEY_ID</code> + <code>AWS_SECRET_ACCESS_KEY</code>
-instead. When you're ready to migrate, follow the
+<h2 id="static-aws-keys">Static AWS keys<a class="headerlink" href="#static-aws-keys" title="Permanent link">&para;</a></h2>
+<p>If OIDC is not an option yet, the <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/tree/main/examples/basic"><code>examples/basic/</code></a>
+snippet uses <code>AWS_ACCESS_KEY_ID</code> and <code>AWS_SECRET_ACCESS_KEY</code> instead. To move to OIDC later, follow the
 <a href="../../guides/oidc-setup/#migrating-from-static-keys">Migrating from static keys</a>
 walkthrough.</p>
-<h2 id="more-copy-paste-ready-snippets">More copy-paste-ready snippets<a class="headerlink" href="#more-copy-paste-ready-snippets" title="Permanent link">&para;</a></h2>
+<h2 id="more-examples">More examples<a class="headerlink" href="#more-examples" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -1043,7 +1043,7 @@ walkthrough.</p>
 <td><a href="https://github.com/yves-vogl/aws-eks-helm-deploy/tree/main/examples/oci-chart"><code>examples/oci-chart/</code></a></td>
 </tr>
 <tr>
-<td>Multi-env with <code>ACTION=diff</code> PR comments</td>
+<td>Several environments, <code>ACTION=diff</code> PR comments</td>
 <td><a href="https://github.com/yves-vogl/aws-eks-helm-deploy/tree/main/examples/multi-env"><code>examples/multi-env/</code></a></td>
 </tr>
 <tr>
@@ -1052,17 +1052,15 @@ walkthrough.</p>
 </tr>
 </tbody>
 </table>
-<p>All five <code>bitbucket-pipelines.yml</code> files in <code>examples/</code> are schema-validated
-in CI via <code>check-jsonschema --builtin-schema vendor.bitbucket-pipelines</code>.</p>
+<p>The <code>bitbucket-pipelines.yml</code> files in <code>examples/</code> are validated against the Bitbucket
+pipelines schema in CI. They may reference an older image tag; use the current tag from this page.</p>
 <h2 id="variables">Variables<a class="headerlink" href="#variables" title="Permanent link">&para;</a></h2>
-<p>The full, autogenerated reference is at
-<a href="../../reference/variables/">reference/variables</a>. For an at-a-glance summary
-of the most common variables — auth, cluster + chart, action + behaviour —
-see the <a href="https://github.com/yves-vogl/aws-eks-helm-deploy#variables">README</a>.</p>
+<p>See the <a href="../../reference/variables/">variable reference</a>. Note that <code>CLUSTER_NAME</code>, <code>CHART</code> and
+<code>RELEASE_NAME</code> are validated when the action starts, so the generated reference shows them as
+optional.</p>
 <h2 id="verifying-releases">Verifying releases<a class="headerlink" href="#verifying-releases" title="Permanent link">&para;</a></h2>
-<p>Every release is signed (Cosign keyless) and ships SPDX + CycloneDX SBOMs.
-The exact <code>cosign verify</code> and <code>cosign verify-attestation</code> commands live in
-the <a href="https://github.com/yves-vogl/aws-eks-helm-deploy#verifying-releases">README "Verifying releases" section</a>.</p>
+<p>The <code>cosign verify</code> and <code>cosign verify-attestation</code> commands are in
+<a href="https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/RELEASING.md#5-verifying-an-image">RELEASING.md</a>.</p>
 
 
 

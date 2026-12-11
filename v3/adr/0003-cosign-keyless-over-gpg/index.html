@@ -960,12 +960,12 @@
 
 <h1 id="cosign-keyless-oidc-fulcio-rekor-over-gpg-image-signing">Cosign keyless (OIDC → Fulcio → Rekor) over GPG image signing<a class="headerlink" href="#cosign-keyless-oidc-fulcio-rekor-over-gpg-image-signing" title="Permanent link">&para;</a></h1>
 <h2 id="context-and-problem-statement">Context and Problem Statement<a class="headerlink" href="#context-and-problem-statement" title="Permanent link">&para;</a></h2>
-<p>The v2 image must ship with verifiable provenance to satisfy SEC-01 (signed images) and the supply-chain expectations of consumers running EKS deploys from a third-party image. v1 used GPG signing for source releases, but no image-level signing was in place. We need an image-signing strategy that is verifiable offline by consumers, requires no long-lived signing keys, and integrates with the wider SLSA story.</p>
+<p>The v2 image must ship with verifiable provenance to give consumers signed images and to meet the supply-chain expectations of consumers running EKS deploys from a third-party image. v1 used GPG signing for source releases, but no image-level signing was in place. We need an image-signing strategy that is verifiable offline by consumers, requires no long-lived signing keys, and integrates with the wider SLSA story.</p>
 <h2 id="decision-drivers">Decision Drivers<a class="headerlink" href="#decision-drivers" title="Permanent link">&para;</a></h2>
 <ul>
 <li>GitHub Actions OIDC eliminates the need for long-lived signing keys — the signing identity is the workflow identity, ephemeral per run.</li>
 <li>Rekor transparency log provides public, append-only proof that a specific image digest was signed by a specific workflow at a specific time.</li>
-<li>SLSA Build-Level-3 attestation aligns with the wider supply-chain story (Cosign + <code>actions/attest-build-provenance</code> are designed to compose).</li>
+<li>SLSA build provenance aligns with the wider supply-chain story (Cosign + <code>actions/attest-build-provenance</code> are designed to compose).</li>
 <li>Offline verification via <code>cosign verify --bundle &lt;bundle.json&gt;</code> is supported, so consumers do not need a live Rekor connection at verify time.</li>
 <li>Cosign verify with certificate identity constraints (<code>--certificate-identity</code>, <code>--certificate-oidc-issuer</code>) lets consumers pin acceptable signers to the project's own GitHub workflow URL.</li>
 </ul>
@@ -1008,7 +1008,7 @@
 </ul>
 <h2 id="more-information">More Information<a class="headerlink" href="#more-information" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Sources: <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/06-release-pipeline-supply-chain/06-CONTEXT.md">Phase 6 CONTEXT</a> (cosign decision), 07-RESEARCH.md (Phase 6 Cosign integration), REQUIREMENTS.md SEC-01 (signed images), SEC-02 (transparency log presence).</li>
+<li>Sources: the release workflow <code>.github/workflows/release.yml</code> implements the signing, SBOM attestation and provenance steps; see <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/RELEASING.md">RELEASING.md</a> for the verification commands.</li>
 <li>Cross-references: ADR-0001 (forge primacy — GitHub OIDC is the trust anchor), ADR-0007 (multi-arch native runners — each per-arch image is independently signed).</li>
 <li>NIH check: we use upstream Sigstore (<code>sigstore/cosign-installer</code>, Fulcio, Rekor) and Sigstore's published trust roots, not a hand-rolled signing scheme. Hand-rolled signing is a documented supply-chain anti-pattern.</li>
 <li>Verification posture: the documentation describes how to verify the signature (<code>examples/cosign-verify/README.md</code>). It does not include exploit walkthroughs for what an attacker could do if verification were skipped — that is intentionally out of scope for the ADR.</li>

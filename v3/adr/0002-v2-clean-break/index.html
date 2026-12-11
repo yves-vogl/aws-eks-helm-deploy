@@ -966,7 +966,7 @@
 <li>Maintenance overhead — every dual-path branch is a permanent test matrix obligation.</li>
 <li>Security surface — keeping the legacy shell pipeline means keeping its known bugs and CVE exposure.</li>
 <li>Clarity for consumers — a clean break with a documented migration guide is easier to reason about than implicit compat layers.</li>
-<li>META-02 default flip (Phase 5) is the single biggest source of breaking change; it cannot be silently compat-shimmed because the changed default <em>is</em> the feature.</li>
+<li>The <code>INJECT_BITBUCKET_METADATA</code> default flip is the single biggest source of breaking change; it cannot be silently compat-shimmed because the changed default <em>is</em> the feature.</li>
 </ul>
 <h2 id="considered-options">Considered Options<a class="headerlink" href="#considered-options" title="Permanent link">&para;</a></h2>
 <ul>
@@ -975,12 +975,12 @@
 <li>Versioned API — single image, runtime flag (<code>PIPE_COMPAT=v1|v2</code>) selects behavior.</li>
 </ul>
 <h2 id="decision-outcome">Decision Outcome<a class="headerlink" href="#decision-outcome" title="Permanent link">&para;</a></h2>
-<p>Chosen option: <strong>"Clean break with migration guide"</strong>, because v1.x has a maintained distribution channel (Docker Hub) that we keep on long-term security support per D10 (Phase 7 CONTEXT) and v2.x has new distribution channels (GHCR, Cosign-signed, SLSA-attested) that are not retrofittable to v1. Migration is documented in <code>docs/migration/v1-to-v2.md</code> covering every breaking change (META-02 default flip, removed env vars, image registry change, signing change).</p>
+<p>Chosen option: <strong>"Clean break with migration guide"</strong>, because v1.x has a maintained distribution channel (Docker Hub) that stays frozen at v1.3.0 and v2.x has new distribution channels (GHCR, Cosign-signed, SLSA-attested) that are not retrofittable to v1. Migration is documented in <code>docs/migration/v1-to-v2.md</code> covering every breaking change (<code>INJECT_BITBUCKET_METADATA</code> default flip, removed env vars, image registry change, signing change).</p>
 <h3 id="consequences">Consequences<a class="headerlink" href="#consequences" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Good, because v2.x code paths are clean — no legacy branches to maintain or test.</li>
 <li>Good, because the migration story is explicit and testable rather than implicit and surprising.</li>
-<li>Good, because v1.x users who cannot migrate yet keep a security-supported image at Docker Hub v1.3.0 (6-month window per D10).</li>
+<li>Good, because v1.x users who cannot migrate yet keep running the frozen image at Docker Hub v1.3.0, without security or bug fixes.</li>
 <li>Bad, because users running v1.x must consciously migrate; pinning to <code>:latest</code> will not bring them v2 automatically (intentional — v2 image is at a different registry).</li>
 <li>Bad, because we must permanently maintain two release surfaces for the 6-month support window.</li>
 </ul>
@@ -989,7 +989,7 @@
 <ul>
 <li>Good, because users can migrate without changing their pipeline configuration.</li>
 <li>Bad, because every v1 quirk becomes a v2 maintenance burden indefinitely.</li>
-<li>Bad, because META-02 (Bitbucket metadata injection) cannot be compat-shimmed — the default flip <em>is</em> the breaking change.</li>
+<li>Bad, because the <code>INJECT_BITBUCKET_METADATA</code> change cannot be compat-shimmed — the default flip <em>is</em> the breaking change.</li>
 <li>Bad, because hidden compat layers are the canonical source of "works on my machine" support tickets.</li>
 </ul>
 <h3 id="clean-break-with-migration-guide">Clean break with migration guide<a class="headerlink" href="#clean-break-with-migration-guide" title="Permanent link">&para;</a></h3>
@@ -997,7 +997,7 @@
 <li>Good, because v2 codebase stays clean and modern.</li>
 <li>Good, because the migration boundary is visible (different registry, different image, different version).</li>
 <li>Bad, because consumers must consciously read the migration guide.</li>
-<li>Bad, because v1.x is <strong>not maintained</strong> — no security fixes, no bug fixes (clean-break policy revised post-v2.0.0 from the original Phase 7 D10 6-month window).</li>
+<li>Bad, because v1.x is <strong>not maintained</strong> — no security fixes, no bug fixes (an earlier draft planned a six-month security-fix window for v1.x; it was dropped after v2.0.0).</li>
 </ul>
 <h3 id="versioned-api-runtime-compat-flag">Versioned API (runtime compat flag)<a class="headerlink" href="#versioned-api-runtime-compat-flag" title="Permanent link">&para;</a></h3>
 <ul>
@@ -1008,7 +1008,7 @@
 </ul>
 <h2 id="more-information">More Information<a class="headerlink" href="#more-information" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Sources: <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/06-release-pipeline-supply-chain/06-CONTEXT.md">Phase 6 CONTEXT</a> (clean-break decision), <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/05-pipe-runtime-bash-parity/05-CONTEXT.md">Phase 5 CONTEXT</a> (META-02 default flip — the biggest single breaking change), REQUIREMENTS.md MIG-01 + MIG-02 + MIG-03 (migration support window).</li>
+<li>Sources: the <a href="../../migration/v1-to-v2/">v1 → v2 migration guide</a> lists every breaking change.</li>
 <li>Cross-references: ADR-0001 (forge primacy — GitHub is v2's home, Docker Hub stays for v1), ADR-0009 (src-layout, no compat shims — the package-level corollary of this decision).</li>
 <li>NIH check: we ship a written migration guide rather than a runtime emulation layer; emulation layers for breaking releases are a well-known anti-pattern documented across Rails, Django, Python 2→3 case studies.</li>
 </ul>

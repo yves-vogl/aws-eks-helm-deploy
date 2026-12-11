@@ -957,7 +957,7 @@
 
 
 <h1 id="architecture-decision-records">Architecture Decision Records<a class="headerlink" href="#architecture-decision-records" title="Permanent link">&para;</a></h1>
-<p>This project uses <a href="https://adr.github.io/madr/">MADR 4.0</a> as the ADR template. Every architectural decision shipped in v2.0 has an ADR here. The template is committed verbatim at <a href="0000-template/"><code>0000-template.md</code></a> — upstream blob SHA <code>08dac30ed895cf728fc7da95f9702ca4dd5ab900</code> from MADR tag <code>4.0.0</code>, CC0-1.0.</p>
+<p>This project uses <a href="https://adr.github.io/madr/">MADR 4.0</a> as the ADR template. Architectural decisions are recorded here. The template is committed verbatim at <a href="0000-template/"><code>0000-template.md</code></a> — upstream blob SHA <code>08dac30ed895cf728fc7da95f9702ca4dd5ab900</code> from MADR tag <code>4.0.0</code>, CC0-1.0.</p>
 <p>New ADRs are append-only: status transitions are documented in-file (<code>accepted</code> → <code>deprecated</code> → <code>superseded by ADR-NNNN</code>); we never delete or rewrite past ADRs.</p>
 <h2 id="archive">Archive<a class="headerlink" href="#archive" title="Permanent link">&para;</a></h2>
 <table>
@@ -972,7 +972,7 @@
 <tr>
 <td><a href="0001-github-primary-forge/">ADR-0001</a></td>
 <td>GitHub primary forge</td>
-<td>v2 development happens on GitHub; Bitbucket Pipe Marketplace listing stays for v1.x compatibility (Docker Hub frozen at v1.3.0).</td>
+<td>Development happens on GitHub; the Bitbucket Pipe Marketplace listing stays (Docker Hub is frozen at v1.3.0).</td>
 </tr>
 <tr>
 <td><a href="0002-v2-clean-break/">ADR-0002</a></td>
@@ -987,12 +987,12 @@
 <tr>
 <td><a href="0004-boto3-only-over-awscli/">ADR-0004</a></td>
 <td>boto3-only EKS auth</td>
-<td>EKS tokens are generated in ~40 lines of Python against <code>boto3</code> STS presign; bundled <code>awscli</code> is dropped (~120 MB image weight reclaimed).</td>
+<td>EKS tokens are generated in Python with a <code>boto3</code> STS presigned URL; <code>awscli</code> is not bundled (about 120 MB saved).</td>
 </tr>
 <tr>
 <td><a href="0005-release-please-over-semversioner/">ADR-0005</a></td>
 <td>release-please over semversioner</td>
-<td>release-please-action v4 (<code>release-type: python</code>) replaces <code>.changes/</code>-fragment ceremony; release-PR model + Conventional Commits enforce semver mechanically.</td>
+<td>release-please-action v4 (<code>release-type: python</code>) replaces the <code>.changes/</code> fragments; a release PR plus Conventional Commits drive the version bump.</td>
 </tr>
 <tr>
 <td><a href="0006-oidc-default-precedence/">ADR-0006</a></td>
@@ -1007,7 +1007,7 @@
 <tr>
 <td><a href="0008-mkdocs-material-now-zensical-later/">ADR-0008</a></td>
 <td>mkdocs-material now, Zensical later</td>
-<td>mkdocs-material 9.7.6 ships v2.0 docs; Zensical migration tracked as DOC-NEXT-01 for v2.1+ (mkdocs-material maintenance-mode critical fixes through Nov 2026).</td>
+<td>mkdocs-material builds the docs; migration to Zensical is deferred until it is stable (mkdocs-material receives only critical fixes through Nov 2026).</td>
 </tr>
 <tr>
 <td><a href="0009-src-layout-no-compat-shims/">ADR-0009</a></td>
@@ -1017,7 +1017,7 @@
 <tr>
 <td><a href="0010-helm-v4-migration/">ADR-0010</a></td>
 <td>Helm v3 → v4 migration before EOL</td>
-<td>Bundled Helm bumped 3.x → 4.2.2 ahead of the 2026-11-11 v3 EOL; pipe bumps to v3.0.0 to signal the kstatus-wait operational change; <code>:2</code> floating tag frozen at the last helm-3 build through EOL.</td>
+<td>Bundled Helm bumped from 3.x to 4.x ahead of the 2026-11-11 Helm 3 EOL; the pipe moves to v3.0.0 to signal the kstatus wait change; <code>:2</code> is frozen at the last Helm 3 build.</td>
 </tr>
 </tbody>
 </table>
@@ -1031,8 +1031,6 @@
 <h2 id="related-references">Related references<a class="headerlink" href="#related-references" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="https://github.com/adr/madr">MADR upstream</a> — the template source.</li>
-<li><a href="https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/REQUIREMENTS.md">REQUIREMENTS.md</a> — every REQ ID referenced from ADRs lives here.</li>
-<li><a href="https://github.com/yves-vogl/aws-eks-helm-deploy/tree/main/.planning/phases">Phase planning archive</a> — every ADR cites its source phase's CONTEXT.md for traceability.</li>
 </ul>
 
 

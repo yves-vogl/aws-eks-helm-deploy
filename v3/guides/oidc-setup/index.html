@@ -1119,18 +1119,16 @@
 Bitbucket signs a short-lived JWT (the <code>BITBUCKET_STEP_OIDC_TOKEN</code>) once per step; the pipe
 exchanges it for AWS STS credentials via <code>AssumeRoleWithWebIdentity</code>, scoped to the role you
 configure on the AWS side.</p>
-<p>This guide covers the <strong>two pieces you need to provision on AWS</strong> before the pipe can use OIDC:</p>
+<p>This guide covers the two things to provision on AWS before the pipe can use OIDC:</p>
 <ol>
 <li>The <strong>OIDC provider</strong> — one per AWS account, registers Bitbucket as a trusted issuer.</li>
 <li>The <strong>IAM role's trust policy</strong> — the consumer-side gate that constrains which Bitbucket
    workspace + repository can assume the role.</li>
 </ol>
-<p>The pipe's runtime path (<code>src/aws_eks_helm_deploy/auth/oidc.py</code>) is the matching strategy that
-calls STS once the IAM role is in place.</p>
 <div class="admonition tip">
-<p class="admonition-title">Already running v1.x with static keys?</p>
-<p>Jump to the <a href="#migrating-from-static-keys">Migrating from static keys</a> section at the
-bottom — same role concept, no keys to rotate, fewer secrets to store in Bitbucket.</p>
+<p class="admonition-title">Already using static keys?</p>
+<p>See <a href="#migrating-from-static-keys">Migrating from static keys</a> at the bottom. You need the
+same kind of IAM role, but no access keys.</p>
 </div>
 <h2 id="step-1-register-the-bitbucket-oidc-provider-on-aws">Step 1 — Register the Bitbucket OIDC provider on AWS<a class="headerlink" href="#step-1-register-the-bitbucket-oidc-provider-on-aws" title="Permanent link">&para;</a></h2>
 <p>This is a one-shot per AWS account. Skip if a Bitbucket OIDC provider already exists in the
@@ -1161,7 +1159,7 @@ aws<span class="w"> </span>iam<span class="w"> </span>create-open-id-connect-pro
 <h2 id="step-2-iam-role-trust-policy">Step 2 — IAM role trust policy<a class="headerlink" href="#step-2-iam-role-trust-policy" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Copy the JSON block below (or the Terraform snippet that follows).</li>
-<li>Replace the 5 placeholders with values from your AWS account + Bitbucket workspace:</li>
+<li>Replace the placeholders with values from your AWS account + Bitbucket workspace:</li>
 <li><code>&lt;ACCOUNT_ID&gt;</code> — your AWS 12-digit account ID.</li>
 <li><code>&lt;WORKSPACE&gt;</code> — your Bitbucket workspace slug (e.g. <code>mycompany</code>).</li>
 <li><code>&lt;OIDC_AUDIENCE&gt;</code> — the audience value from <strong>Repository settings → Pipelines → OpenID
@@ -1216,10 +1214,9 @@ aws<span class="w"> </span>iam<span class="w"> </span>create-open-id-connect-pro
 <span class="w">  </span><span class="p">})</span>
 <span class="p">}</span>
 
-<span class="c1"># Attach whatever managed/inline policies your deploy needs — typically EKS access entries</span>
-<span class="c1"># and any `aws-auth` group mappings the chart references. The pipe itself only needs to call</span>
-<span class="c1"># `eks:DescribeCluster` (token generation) plus whatever Kubernetes API access the Helm</span>
-<span class="c1"># release requires (gated via EKS access entries or the legacy aws-auth ConfigMap).</span>
+<span class="c1"># Attach the policies your deploy needs. The pipe calls `eks:DescribeCluster`; Kubernetes</span>
+<span class="c1"># API access for the Helm release is granted through EKS access entries (or the legacy</span>
+<span class="c1"># aws-auth ConfigMap) for this role.</span>
 </code></pre></div>
 <h2 id="why-stringlike-not-stringequals-for-sub">Why <code>StringLike</code> (not <code>StringEquals</code>) for <code>sub</code><a class="headerlink" href="#why-stringlike-not-stringequals-for-sub" title="Permanent link">&para;</a></h2>
 <p>Bitbucket emits the <code>sub</code> claim as <code>{&lt;WORKSPACE_UUID&gt;}:{&lt;REPO_UUID&gt;}:&lt;step-UUID&gt;</code> — with
@@ -1236,7 +1233,7 @@ exact step UUID and switch the condition back to <code>StringEquals</code>.</p>
 <span class="w">    </span><span class="nt">deployment</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">production</span>
 <span class="w">    </span><span class="nt">oidc</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">                                       </span><span class="c1"># Bitbucket emits BITBUCKET_STEP_OIDC_TOKEN</span>
 <span class="w">    </span><span class="nt">script</span><span class="p">:</span>
-<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:3</span>
 <span class="w">        </span><span class="nt">variables</span><span class="p">:</span>
 <span class="w">          </span><span class="nt">OIDC_AUDIENCE</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">$OIDC_AUDIENCE</span><span class="w">              </span><span class="c1"># ari:cloud:bitbucket::workspace/&lt;UUID&gt;</span>
 <span class="w">          </span><span class="nt">ROLE_ARN</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">$DEPLOY_ROLE_ARN</span>
@@ -1254,7 +1251,7 @@ secret in the cryptographic sense (the audience is per-workspace public; the rol
 trivial to discover from AWS) but keeping them in Bitbucket variables makes per-environment
 overrides clean.</p>
 <h2 id="migrating-from-static-keys">Migrating from static keys<a class="headerlink" href="#migrating-from-static-keys" title="Permanent link">&para;</a></h2>
-<p>If you're on v1.x today with <code>AWS_ACCESS_KEY_ID</code> + <code>AWS_SECRET_ACCESS_KEY</code> in repo variables:</p>
+<p>If you use <code>AWS_ACCESS_KEY_ID</code> + <code>AWS_SECRET_ACCESS_KEY</code> in repo variables:</p>
 <ol>
 <li>Stand up the OIDC provider (Step 1) and the IAM role with the trust policy (Step 2). Give
    the role <strong>the same managed/inline policies</strong> that the IAM user behind your access keys had.</li>
@@ -1269,10 +1266,10 @@ overrides clean.</p>
 </ol>
 <h2 id="reference">Reference<a class="headerlink" href="#reference" title="Permanent link">&para;</a></h2>
 <ul>
-<li>The pipe does NOT re-validate the JWT — STS validates the <code>aud</code> claim against the
+<li>The pipe does not validate the JWT itself. STS checks the <code>aud</code> claim against the
   trust-policy condition above.</li>
-<li>The <code>Principal.Federated</code> URL is the OIDC provider ARN; the OIDC provider itself must be
-  created once per AWS account (Step 1 above).</li>
+<li><code>Principal.Federated</code> is the OIDC provider ARN. The provider is created once per AWS
+  account (Step 1).</li>
 <li>Source: <code>src/aws_eks_helm_deploy/auth/oidc.py</code> (<code>OidcWebIdentityStrategy</code>).</li>
 <li>ADR: <a href="../../adr/0006-oidc-default-precedence/"><code>0006-oidc-default-precedence.md</code></a>.</li>
 </ul>

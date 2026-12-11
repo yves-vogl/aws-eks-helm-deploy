@@ -960,7 +960,7 @@
 
 <h1 id="src-layout-for-v2x-python-package-no-v1x-import-path-compatibility-shims"><code>src/</code>-layout for v2.x Python package; no v1.x import-path compatibility shims<a class="headerlink" href="#src-layout-for-v2x-python-package-no-v1x-import-path-compatibility-shims" title="Permanent link">&para;</a></h1>
 <h2 id="context-and-problem-statement">Context and Problem Statement<a class="headerlink" href="#context-and-problem-statement" title="Permanent link">&para;</a></h2>
-<p>Phase 1 adopted the <code>src/aws_eks_helm_deploy/</code> layout for the v2 Python package. v1.x had no Python package — it was a shell pipe with a flat <code>pipe/</code> directory containing helper scripts. There is no v1 Python import path to preserve. However, we still face a packaging-layout choice for v2 itself: flat-layout (<code>aws_eks_helm_deploy/</code> at repo root) or src-layout (<code>src/aws_eks_helm_deploy/</code>). And we need to be explicit that the v1 <code>pipe/</code> directory's runtime behavior is NOT re-exported under any v2 import path.</p>
+<p>The project adopted the <code>src/aws_eks_helm_deploy/</code> layout for the v2 Python package. v1.x had no Python package — it was a shell pipe with a flat <code>pipe/</code> directory containing helper scripts. There is no v1 Python import path to preserve. However, we still face a packaging-layout choice for v2 itself: flat-layout (<code>aws_eks_helm_deploy/</code> at repo root) or src-layout (<code>src/aws_eks_helm_deploy/</code>). And we need to be explicit that the v1 <code>pipe/</code> directory's runtime behavior is NOT re-exported under any v2 import path.</p>
 <h2 id="decision-drivers">Decision Drivers<a class="headerlink" href="#decision-drivers" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Modern Python packaging practice — <code>src/</code> layout is the documented default in the Python Packaging Guide and prevents accidental imports from the working directory during development.</li>
@@ -1007,8 +1007,8 @@
 </ul>
 <h2 id="more-information">More Information<a class="headerlink" href="#more-information" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Sources: <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/01-toolchain-spine/01-CONTEXT.md">Phase 1 CONTEXT</a>, REQUIREMENTS.md TOOL-02 (src-layout adopted), and the cross-reference to ADR-0002 (clean break).</li>
-<li>Cross-references: ADR-0002 (clean break — this ADR is the package-level corollary), ADR-0004 (boto3-only — lives under <code>src/aws_eks_helm_deploy/eks/token.py</code>).</li>
+<li>Sources: the PyPA packaging guide on src layout, and ADR-0002 (clean break).</li>
+<li>Cross-references: ADR-0002 (clean break — this ADR is the package-level corollary), ADR-0004 (boto3-only — lives under <code>src/aws_eks_helm_deploy/aws/eks_token.py</code>).</li>
 <li>NIH check: <code>src/</code> layout is the upstream PyPA-documented standard; this ADR adopts an established practice rather than inventing one.</li>
 </ul>
 

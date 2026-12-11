@@ -991,7 +991,7 @@
 <h3 id="qemu-emulation-on-a-single-runner">QEMU emulation on a single runner<a class="headerlink" href="#qemu-emulation-on-a-single-runner" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Good, because single job, simplest YAML.</li>
-<li>Bad, because <strong>silently broken ARM64 outputs</strong> under known instruction patterns (07-RESEARCH.md Pitfall #5).</li>
+<li>Bad, because <strong>silently broken ARM64 outputs</strong> under known instruction patterns (a known QEMU failure mode).</li>
 <li>Bad, because 5-10× slower for the ARM64 leg.</li>
 <li>Bad, because per-arch acceptance tests cannot run natively.</li>
 </ul>
@@ -1010,7 +1010,7 @@
 </ul>
 <h2 id="more-information">More Information<a class="headerlink" href="#more-information" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Sources: <a href="https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/06-release-pipeline-supply-chain/06-CONTEXT.md">Phase 6 CONTEXT</a> (multi-arch decision), 07-RESEARCH.md Pitfall #5 (silent QEMU breakage), REQUIREMENTS.md IMAGE-04 (multi-arch).</li>
+<li>Sources: <code>.github/workflows/release.yml</code> builds each architecture on its native runner and assembles the manifest.</li>
 <li>Cross-references: ADR-0001 (forge primacy — <code>ubuntu-24.04-arm</code> is GitHub-hosted only), ADR-0003 (cosign — each per-arch image signs independently).</li>
 <li>NIH check: we use upstream <code>docker buildx imagetools create</code> to assemble the multi-arch manifest; we do not hand-roll manifest assembly.</li>
 </ul>
