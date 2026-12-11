@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import json
+import socket
 import urllib.error
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -20,6 +21,9 @@ import pytest
 import structlog
 
 from aws_eks_helm_deploy.bitbucket.pr_comment import (
+    _MAX_COMMENT_PAGES,
+    _MAX_DIFF_CHARS,
+    _TRUNCATION_MARKER,
     MARKER,
     _sanitize_response_body,
     post_diff_comment,
@@ -488,3 +492,194 @@ def test_post_body_contains_diff_text() -> None:
     post_req = urlopen_mock.call_args_list[1][0][0]
     body: dict[str, Any] = json.loads(post_req.data.decode("utf-8"))
     assert diff in body["content"]["raw"]
+
+
+# ---------------------------------------------------------------------------
+# Robustness: status 0, timeouts, fences, pagination, truncation
+# ---------------------------------------------------------------------------
+
+
+def _run(responses: list[Any], diff: str = _DIFF) -> tuple[MagicMock, list[dict[str, Any]]]:
+    with (
+        patch("urllib.request.urlopen", side_effect=responses) as urlopen_mock,
+        structlog.testing.capture_logs() as captured,
+    ):
+        post_diff_comment(
+            workspace=_WORKSPACE,
+            repo_slug=_REPO,
+            pr_id=_PR_ID,
+            diff_text=diff,
+            token=_TOKEN,
+            release=_RELEASE,
+            cluster=_CLUSTER,
+        )
+    return urlopen_mock, captured
+
+
+def _raw_of(urlopen_mock: MagicMock, index: int) -> str:
+    req = urlopen_mock.call_args_list[index][0][0]
+    return str(json.loads(req.data.decode("utf-8"))["content"]["raw"])
+
+
+def test_status_zero_on_post_is_not_logged_as_posted() -> None:
+    get_resp = _make_urlopen_response(200, _empty_comments_response())
+    _, captured = _run([get_resp, urllib.error.URLError(reason="boom")])
+    assert not [c for c in captured if c["event"] == "bitbucket.pr_comment.posted"]
+    warns = [c for c in captured if c["log_level"] == "warning"]
+    assert [w["phase"] for w in warns] == ["post"]
+    assert warns[0]["status"] == 0
+
+
+def test_non_2xx_success_status_is_not_logged_as_posted() -> None:
+    get_resp = _make_urlopen_response(200, _empty_comments_response())
+    redirect = _make_urlopen_response(302, "")
+    _, captured = _run([get_resp, redirect])
+    assert not [c for c in captured if c["event"] == "bitbucket.pr_comment.posted"]
+    assert [c["status"] for c in captured if c["log_level"] == "warning"] == [302]
+
+
+def test_socket_timeout_is_timeout_error() -> None:
+    """On Python 3.10+ ``socket.timeout`` is ``TimeoutError``, so one except covers both."""
+    assert socket.timeout is TimeoutError
+
+
+def test_timeout_on_get_is_a_warning() -> None:
+    urlopen_mock, captured = _run([TimeoutError("timed out")])
+    assert urlopen_mock.call_count == 1
+    warns = [c for c in captured if c["log_level"] == "warning"]
+    assert len(warns) == 1
+    assert warns[0]["status"] == 0
+    assert "timeout" in warns[0]["body"]
+
+
+def test_timeout_while_reading_response_is_a_warning() -> None:
+    resp = _make_urlopen_response(200, "")
+    resp.read.side_effect = TimeoutError("read timed out")
+    _, captured = _run([resp])
+    assert [c["status"] for c in captured if c["log_level"] == "warning"] == [0]
+
+
+def test_timeout_on_post_is_a_warning() -> None:
+    get_resp = _make_urlopen_response(200, _empty_comments_response())
+    _, captured = _run([get_resp, TimeoutError("timed out")])
+    warns = [c for c in captured if c["log_level"] == "warning"]
+    assert [w["phase"] for w in warns] == ["post"]
+    assert not [c for c in captured if c["event"] == "bitbucket.pr_comment.posted"]
+
+
+def test_diff_with_triple_backticks_does_not_break_the_fence() -> None:
+    diff = "+ some text\n+ ```\n+ # injected heading\n+ ````\n"
+    get_resp = _make_urlopen_response(200, _empty_comments_response())
+    urlopen_mock, _ = _run([get_resp, _make_urlopen_response(201, _created_response())], diff)
+    raw = _raw_of(urlopen_mock, 1)
+    lines = raw.splitlines()
+    assert lines[3] == "`````diff"
+    assert lines[-1] == "`````"
+    assert diff.rstrip("\n") in raw
+
+
+def test_plain_diff_uses_three_backtick_fence() -> None:
+    get_resp = _make_urlopen_response(200, _empty_comments_response())
+    urlopen_mock, _ = _run([get_resp, _make_urlopen_response(201, _created_response())])
+    raw = _raw_of(urlopen_mock, 1)
+    assert "\n```diff\n" in raw
+    assert raw.endswith("\n```")
+
+
+def _page(values: list[dict[str, Any]], next_url: str | None) -> str:
+    payload: dict[str, Any] = {"values": values}
+    if next_url is not None:
+        payload["next"] = next_url
+    return json.dumps(payload)
+
+
+_NEXT_BASE = (
+    "https://api.bitbucket.org/2.0/repositories/my-workspace/my-repo/pullrequests/42/comments"
+)
+
+
+def test_marker_comment_on_second_page_is_updated() -> None:
+    page1 = _page([{"id": 1, "content": {"raw": "hello"}}], f"{_NEXT_BASE}?page=2&pagelen=100")
+    page2 = _page([{"id": 7, "content": {"raw": f"{MARKER}\nold"}}], None)
+    urlopen_mock, _ = _run(
+        [
+            _make_urlopen_response(200, page1),
+            _make_urlopen_response(200, page2),
+            _make_urlopen_response(200, _created_response()),
+        ]
+    )
+    assert urlopen_mock.call_args_list[1][0][0].full_url == f"{_NEXT_BASE}?page=2&pagelen=100"
+    last = urlopen_mock.call_args_list[2][0][0]
+    assert last.method == "PUT"
+    assert last.full_url.endswith("/comments/7")
+
+
+def test_pagination_exhausted_without_marker_posts_new_comment() -> None:
+    page1 = _page([], f"{_NEXT_BASE}?page=2")
+    page2 = _page([], None)
+    urlopen_mock, _ = _run(
+        [
+            _make_urlopen_response(200, page1),
+            _make_urlopen_response(200, page2),
+            _make_urlopen_response(201, _created_response()),
+        ]
+    )
+    assert urlopen_mock.call_args_list[2][0][0].method == "POST"
+
+
+def test_pagination_is_bounded() -> None:
+    page = _page([], f"{_NEXT_BASE}?page=2")
+    responses = [_make_urlopen_response(200, page) for _ in range(_MAX_COMMENT_PAGES)]
+    responses.append(_make_urlopen_response(201, _created_response()))
+    urlopen_mock, captured = _run(responses)
+    assert urlopen_mock.call_count == _MAX_COMMENT_PAGES + 1
+    assert urlopen_mock.call_args_list[-1][0][0].method == "POST"
+    assert any(c["event"] == "bitbucket.pr_comment.page_limit" for c in captured)
+
+
+def test_foreign_next_link_is_not_followed() -> None:
+    page = _page([], "https://evil.example.com/steal")
+    urlopen_mock, captured = _run(
+        [_make_urlopen_response(200, page), _make_urlopen_response(201, _created_response())]
+    )
+    assert urlopen_mock.call_count == 2
+    assert all("evil" not in c[0][0].full_url for c in urlopen_mock.call_args_list)
+    assert any(c["event"] == "bitbucket.pr_comment.foreign_next_link" for c in captured)
+
+
+def test_error_on_second_page_stops_without_posting() -> None:
+    page1 = _page([], f"{_NEXT_BASE}?page=2")
+    urlopen_mock, captured = _run([_make_urlopen_response(200, page1), _make_http_error(500, "x")])
+    assert urlopen_mock.call_count == 2
+    assert [c["phase"] for c in captured if c["log_level"] == "warning"] == ["get"]
+
+
+def test_non_object_json_is_a_parse_warning() -> None:
+    _, captured = _run([_make_urlopen_response(200, "[1, 2]")])
+    assert [c["phase"] for c in captured if c["log_level"] == "warning"] == ["get_parse"]
+
+
+def test_oversized_diff_is_truncated_inside_the_fence() -> None:
+    diff = "+ " + "x" * (_MAX_DIFF_CHARS * 2)
+    get_resp = _make_urlopen_response(200, _empty_comments_response())
+    urlopen_mock, captured = _run(
+        [get_resp, _make_urlopen_response(201, _created_response())], diff
+    )
+    raw = _raw_of(urlopen_mock, 1)
+    lines = raw.splitlines()
+    assert lines[-2] == _TRUNCATION_MARKER
+    assert lines[-1] == "```"
+    assert len(raw) < _MAX_DIFF_CHARS + 200
+    warns = [c for c in captured if c["event"] == "bitbucket.pr_comment.diff_truncated"]
+    assert len(warns) == 1
+    assert warns[0]["length"] == len(diff)
+
+
+def test_diff_at_the_limit_is_not_truncated() -> None:
+    diff = "y" * _MAX_DIFF_CHARS
+    get_resp = _make_urlopen_response(200, _empty_comments_response())
+    urlopen_mock, captured = _run(
+        [get_resp, _make_urlopen_response(201, _created_response())], diff
+    )
+    assert _TRUNCATION_MARKER not in _raw_of(urlopen_mock, 1)
+    assert not [c for c in captured if c["event"] == "bitbucket.pr_comment.diff_truncated"]

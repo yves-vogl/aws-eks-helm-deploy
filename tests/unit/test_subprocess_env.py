@@ -164,3 +164,41 @@ def test_oci_chart_helm_and_cosign_env_is_scrubbed(
         _assert_scrubbed(env)
         assert env["DOCKER_CONFIG"] == str(tmp_path / "docker-config")
         assert env["HELM_REGISTRY_CONFIG"] == str(tmp_path / "docker-config" / "config.json")
+
+
+# ---------------------------------------------------------------------------
+# kube overrides and helm-diff output variables
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name",
+    [
+        "HELM_KUBEAPISERVER",
+        "HELM_KUBETOKEN",
+        "HELM_KUBECAFILE",
+        "HELM_KUBEINSECURE_SKIP_TLS_VERIFY",
+        "HELM_KUBECONTEXT",
+        "HELM_KUBEASUSER",
+        "HELM_KUBEASGROUPS",
+        "HELM_KUBETLS_SERVER_NAME",
+        "KUBECONFIG",
+        "HELM_DIFF_OUTPUT",
+        "HELM_DIFF_COLOR",
+    ],
+)
+def test_scrubbed_environ_drops_kube_overrides_and_diff_format_vars(name: str) -> None:
+    assert scrubbed_environ({"PATH": "/bin", name: "x"}) == {"PATH": "/bin"}
+
+
+@pytest.mark.unit
+def test_scrubbed_environ_keeps_other_helm_variables() -> None:
+    base = {
+        "HELM_CACHE_HOME": "/cache",
+        "HELM_CONFIG_HOME": "/config",
+        "HELM_DEBUG": "1",
+        "HELM_DIFF_THREE_WAY_MERGE": "true",
+        "KUBERNETES_SERVICE_HOST": "10.0.0.1",
+    }
+    assert scrubbed_environ(base) == base
