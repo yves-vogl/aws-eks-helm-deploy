@@ -9,7 +9,7 @@ Tests cover:
 from __future__ import annotations
 
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from aws_eks_helm_deploy.settings import Settings, _CommaListEnvSource
 
@@ -379,7 +379,12 @@ def test_chart_verify_default_false() -> None:
 @pytest.mark.unit
 def test_chart_verify_via_alias_true_string() -> None:
     """Settings(CHART_VERIFY='true') coerces the string to True (pydantic bool coercion)."""
-    s = Settings(CHART_VERIFY="true")
+    s = Settings(
+        CHART_VERIFY="true",
+        CHART="oci://ghcr.io/org/chart",
+        CHART_VERIFY_CERTIFICATE_IDENTITY="https://github.com/org/repo/.github/workflows/r.yml@refs/heads/main",
+        CHART_VERIFY_CERTIFICATE_OIDC_ISSUER="https://token.actions.githubusercontent.com",
+    )
     assert s.chart_verify is True
 
 
@@ -409,6 +414,50 @@ def test_chart_verify_certificate_oidc_issuer_via_alias() -> None:
     """Settings(CHART_VERIFY_CERTIFICATE_OIDC_ISSUER=...) resolves the alias correctly."""
     s = Settings(CHART_VERIFY_CERTIFICATE_OIDC_ISSUER="https://token.actions.githubusercontent.com")
     assert s.chart_verify_certificate_oidc_issuer == "https://token.actions.githubusercontent.com"
+
+
+_VERIFY_OK = {
+    "CHART_VERIFY": "true",
+    "CHART": "oci://ghcr.io/org/chart",
+    "CHART_VERIFY_CERTIFICATE_IDENTITY": "alice@example.com",
+    "CHART_VERIFY_CERTIFICATE_OIDC_ISSUER": "https://accounts.example.com",
+}
+
+
+@pytest.mark.unit
+def test_chart_verify_valid_combination_accepted() -> None:
+    """CHART_VERIFY with an oci:// chart, identity and issuer validates."""
+    assert Settings(**_VERIFY_OK).chart_verify is True
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("drop", "chart", "message"),
+    [
+        (None, "./charts/app", "CHART to start with 'oci://'"),
+        (None, "repo://bitnami/redis", "CHART to start with 'oci://'"),
+        ("CHART", None, "CHART to start with 'oci://'"),
+        ("CHART_VERIFY_CERTIFICATE_IDENTITY", None, "CHART_VERIFY_CERTIFICATE_IDENTITY"),
+        ("CHART_VERIFY_CERTIFICATE_OIDC_ISSUER", None, "CHART_VERIFY_CERTIFICATE_OIDC_ISSUER"),
+    ],
+)
+def test_chart_verify_rejects_incomplete_configuration(
+    drop: str | None, chart: str | None, message: str
+) -> None:
+    """CHART_VERIFY=true without oci:// chart, identity or issuer fails at startup."""
+    values = dict(_VERIFY_OK)
+    if drop is not None:
+        del values[drop]
+    if chart is not None:
+        values["CHART"] = chart
+    with pytest.raises(ValidationError, match=message):
+        Settings(**values)
+
+
+@pytest.mark.unit
+def test_chart_verify_off_allows_any_chart() -> None:
+    """Without CHART_VERIFY the chart type and signer fields are unconstrained."""
+    assert Settings(CHART="./charts/app").chart_verify is False
 
 
 # ---------------------------------------------------------------------------

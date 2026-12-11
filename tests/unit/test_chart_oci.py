@@ -7,13 +7,8 @@ Coverage targets:
 Subprocess patch strategy:
   - HELM calls: patch ``aws_eks_helm_deploy.helm.client.subprocess.run`` (the helm module's
     subprocess binding — distinct module from oci.py).
-  - COSIGN calls: patch ``OciChart._run_cosign_verify`` method directly (method-level mock)
-    to avoid the shared-module binding issue where both helm and cosign patches would target
-    the same ``subprocess.run`` attribute. For tests that need to inspect cosign argv,
-    we use a side_effect to capture the call.
-  - For subprocess.run counting tests (ordering, failure), patch
-    ``aws_eks_helm_deploy.chart.oci.subprocess.run`` WITHOUT also patching the helm module,
-    so the patch isn't overwritten.
+  - helm and cosign share the ``subprocess`` module, so cosign tests patch ``subprocess.run``
+    once and dispatch on argv[0] (see ``_Runner``).
 
 pytest-mock's ``mocker`` fixture is used throughout.
 """
@@ -32,7 +27,6 @@ from aws_eks_helm_deploy.chart.oci import OciChart
 from aws_eks_helm_deploy.errors import ChartResolutionError
 
 # Patch targets
-_COSIGN_METHOD_PATCH = "aws_eks_helm_deploy.chart.oci.OciChart._run_cosign_verify"
 _COSIGN_RUN_PATCH = "aws_eks_helm_deploy.chart.oci.subprocess.run"
 _HELM_PATCH = "aws_eks_helm_deploy.helm.client.subprocess.run"
 
@@ -58,7 +52,6 @@ def _make_chart_dir(tmp_path: pathlib.Path, name: str = "redis", version: str = 
 def test_resolve_happy_path_without_verify(tmp_path: pathlib.Path, mocker: Any) -> None:
     """verify=False: helm pull called, no cosign, no registry_login."""
     mock_helm = mocker.patch(_HELM_PATCH, return_value=_success())
-    mock_cosign_method = mocker.patch(_COSIGN_METHOD_PATCH)
     # Pre-create the unpacked chart dir that helm pull would produce
     _make_chart_dir(tmp_path, "redis")
     mocker.patch(
@@ -75,8 +68,6 @@ def test_resolve_happy_path_without_verify(tmp_path: pathlib.Path, mocker: Any) 
     assert mock_helm.call_count == 1
     argv = mock_helm.call_args.args[0]
     assert "oci://127.0.0.1:5555/charts/redis" in argv
-    # cosign method NOT called
-    assert mock_cosign_method.call_count == 0
 
 
 @pytest.mark.unit
@@ -111,299 +102,252 @@ def test_resolve_happy_path_with_registry_creds(tmp_path: pathlib.Path, mocker: 
 
 
 # ---------------------------------------------------------------------------
-# cosign verify — constrained (identity + issuer)
+# cosign verify — pull first, then verify the pulled digest
 # ---------------------------------------------------------------------------
+
+_DIGEST = "sha256:" + "ab" * 32
+_PULL_STDOUT = f"Pulled: 127.0.0.1:5555/charts/redis:0.1.0\nDigest: {_DIGEST}\n"
+_VERIFY_KW: dict[str, Any] = {
+    "verify": True,
+    "verify_identity": "alice@example.com",
+    "verify_oidc_issuer": "https://accounts.example.com",
+}
+
+
+class _Runner:
+    """Dispatches the shared ``subprocess.run`` mock by binary name and records calls."""
+
+    def __init__(self, pull_stdout: str = _PULL_STDOUT, cosign: Any = None) -> None:
+        self.pull_stdout = pull_stdout
+        self.cosign = cosign if cosign is not None else _success()
+        self.calls: list[Any] = []
+
+    def __call__(self, argv: list[str], **kwargs: Any) -> CompletedProcess[str]:
+        self.calls.append((argv, kwargs))
+        if argv[0] == "cosign":
+            if isinstance(self.cosign, BaseException):
+                raise self.cosign
+            return self.cosign  # type: ignore[no-any-return]
+        if "pull" in argv:
+            return _success(stdout=self.pull_stdout)
+        return _success()
+
+    def of(self, binary: str) -> list[Any]:
+        return [c for c in self.calls if c[0][0] == binary]
+
+
+def _setup(tmp_path: pathlib.Path, mocker: Any, runner: _Runner) -> None:
+    mocker.patch(_COSIGN_RUN_PATCH, side_effect=runner)
+    _make_chart_dir(tmp_path, "redis")
+    mocker.patch("aws_eks_helm_deploy.chart.oci.tempfile.mkdtemp", return_value=str(tmp_path))
 
 
 @pytest.mark.unit
-def test_resolve_happy_path_with_verify_constrained(tmp_path: pathlib.Path, mocker: Any) -> None:
-    """verify=True + both constraints: cosign called with both --certificate-* flags."""
-    # Capture the argv cosign was called with by hooking into _run_cosign_verify
-    cosign_calls: list[list[str]] = []
+def test_resolve_verifies_pulled_digest_after_pull(tmp_path: pathlib.Path, mocker: Any) -> None:
+    """cosign runs after helm pull against ``ref@digest`` with identity and issuer."""
+    runner = _Runner()
+    _setup(tmp_path, mocker, runner)
 
-    def capture_cosign_verify(self: OciChart) -> None:
-        """Side effect that records what argv would be built."""
-        argv: list[str] = ["cosign", "verify"]
-        if self._verify_identity is not None:
-            argv.extend(["--certificate-identity", self._verify_identity])
-        if self._verify_oidc_issuer is not None:
-            argv.extend(["--certificate-oidc-issuer", self._verify_oidc_issuer])
-        argv.append(self._reference)
-        cosign_calls.append(argv)
-
-    mock_cosign_method = mocker.patch(
-        _COSIGN_METHOD_PATCH, side_effect=capture_cosign_verify, autospec=True
-    )
-    mocker.patch(_HELM_PATCH, return_value=_success())
-    _make_chart_dir(tmp_path, "redis")
-    mocker.patch(
-        "aws_eks_helm_deploy.chart.oci.tempfile.mkdtemp",
-        return_value=str(tmp_path),
-    )
-
-    chart = OciChart(
-        reference="127.0.0.1:5555/charts/redis",
-        verify=True,
-        verify_identity="alice@example.com",
-        verify_oidc_issuer="https://accounts.example.com",
-    )
+    chart = OciChart(reference="127.0.0.1:5555/charts/redis", version="0.1.0", **_VERIFY_KW)
     with chart.resolve() as resolved:
         assert resolved.name == "redis"
 
-    # cosign method called exactly once
-    assert mock_cosign_method.call_count == 1
-    cosign_argv = cosign_calls[0]
-    assert "--certificate-identity" in cosign_argv
-    assert "alice@example.com" in cosign_argv
-    assert "--certificate-oidc-issuer" in cosign_argv
-    # Explicit list-element match (not substring) — silences CodeQL
-    # `py/incomplete-url-substring-sanitization` false-positive on the `in`
-    # operator over a list of argv tokens.
-    assert any(arg == "https://accounts.example.com" for arg in cosign_argv)
-    # Reference is the OCI ref, NOT a local path (R5)
-    assert "127.0.0.1:5555/charts/redis" in cosign_argv
-
-
-# ---------------------------------------------------------------------------
-# cosign verify — unconstrained WARN log
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-def test_resolve_verify_unconstrained_emits_warn(
-    tmp_path: pathlib.Path, mocker: Any, capfd: Any
-) -> None:
-    """verify=True without identity/issuer: WARN log 'chart.verify.unconstrained_identity'."""
-    import structlog.testing
-
-    # Let _run_cosign_verify actually run but mock subprocess.run for cosign
-    # Since verify=True but no helm call + cosign call, we need to avoid the shared-module issue.
-    # We patch _run_cosign_verify to trigger the WARN log by calling the real implementation
-    # but mocking its subprocess.run. Since no helm calls happen alongside, no conflict.
-    mocker.patch(_COSIGN_RUN_PATCH, return_value=_success())
-    mocker.patch(_HELM_PATCH, return_value=_success())
-    _make_chart_dir(tmp_path, "redis")
-    mocker.patch(
-        "aws_eks_helm_deploy.chart.oci.tempfile.mkdtemp",
-        return_value=str(tmp_path),
-    )
-
-    with structlog.testing.capture_logs() as cap_logs:
-        chart = OciChart(reference="127.0.0.1:5555/charts/redis", verify=True)
-        with chart.resolve() as resolved:
-            assert resolved.name == "redis"
-
-    # Exactly one WARN log with the canonical event name
-    warn_logs = [
-        e
-        for e in cap_logs
-        if e.get("log_level") == "warning"
-        and e.get("event") == "chart.verify.unconstrained_identity"
+    assert [c[0][0] for c in runner.calls] == ["helm", "cosign"]
+    argv = runner.of("cosign")[0][0]
+    assert argv == [
+        "cosign",
+        "verify",
+        "--certificate-identity",
+        "alice@example.com",
+        "--certificate-oidc-issuer",
+        "https://accounts.example.com",
+        f"127.0.0.1:5555/charts/redis@{_DIGEST}",
     ]
-    assert len(warn_logs) == 1, f"Expected exactly 1 WARN log, got: {cap_logs}"
-
-
-# ---------------------------------------------------------------------------
-# R6: cosign verify BEFORE helm pull (ordering assertion)
-# ---------------------------------------------------------------------------
+    assert not any(a.startswith("oci://") for a in argv)
 
 
 @pytest.mark.unit
-def test_resolve_runs_cosign_verify_before_helm_pull(tmp_path: pathlib.Path, mocker: Any) -> None:
-    """R6: cosign verify call MUST appear before helm pull in call order."""
-    call_order: list[str] = []
+def test_resolve_yields_the_pulled_directory_that_was_verified(
+    tmp_path: pathlib.Path, mocker: Any
+) -> None:
+    """The yielded chart is the unpacked pull; no second pull happens after verification."""
+    runner = _Runner()
+    _setup(tmp_path, mocker, runner)
 
-    def cosign_side_effect(self: OciChart) -> None:
-        call_order.append("cosign")
+    chart = OciChart(reference="127.0.0.1:5555/charts/redis", **_VERIFY_KW)
+    with chart.resolve() as resolved:
+        assert resolved.source_path == tmp_path / "unpacked" / "redis"
 
-    def helm_side_effect(*args: Any, **kwargs: Any) -> CompletedProcess[str]:
-        call_order.append("helm")
-        return _success()
+    assert len(runner.of("helm")) == 1
+    assert runner.calls[-1][0][0] == "cosign"
 
-    mocker.patch(_COSIGN_METHOD_PATCH, side_effect=cosign_side_effect, autospec=True)
-    mocker.patch(_HELM_PATCH, side_effect=helm_side_effect)
-    _make_chart_dir(tmp_path, "redis")
-    mocker.patch(
-        "aws_eks_helm_deploy.chart.oci.tempfile.mkdtemp",
-        return_value=str(tmp_path),
-    )
+
+@pytest.mark.unit
+def test_resolve_cosign_gets_isolated_docker_config(tmp_path: pathlib.Path, mocker: Any) -> None:
+    """helm and cosign share one docker-style config under the tempdir."""
+    runner = _Runner()
+    _setup(tmp_path, mocker, runner)
 
     chart = OciChart(
         reference="127.0.0.1:5555/charts/redis",
-        verify=True,
-        verify_identity="alice@example.com",
-        verify_oidc_issuer="https://accounts.example.com",
+        registry_username="alice",
+        registry_password=SecretStr("hunter2"),
+        **_VERIFY_KW,
     )
     with chart.resolve():
         pass
 
-    assert call_order[0] == "cosign", "cosign must run BEFORE helm pull (R6)"
-    assert call_order[1] == "helm", "helm pull must run AFTER cosign (R6)"
-
-
-# ---------------------------------------------------------------------------
-# R5: cosign verify against OCI ref, NOT a local file
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-def test_resolve_cosign_verify_against_ref_not_tarball(tmp_path: pathlib.Path, mocker: Any) -> None:
-    """R5: cosign verify uses the OCI reference, NOT any local file path."""
-    captured_ref: list[str] = []
-
-    def capture_ref(self: OciChart) -> None:
-        captured_ref.append(self._reference)
-
-    mocker.patch(_COSIGN_METHOD_PATCH, side_effect=capture_ref, autospec=True)
-    mocker.patch(_HELM_PATCH, return_value=_success())
-    _make_chart_dir(tmp_path, "redis")
-    mocker.patch(
-        "aws_eks_helm_deploy.chart.oci.tempfile.mkdtemp",
-        return_value=str(tmp_path),
-    )
-
-    chart = OciChart(
-        reference="127.0.0.1:5555/charts/redis",
-        verify=True,
-        verify_identity="alice@example.com",
-        verify_oidc_issuer="https://accounts.example.com",
-    )
-    with chart.resolve():
-        pass
-
-    assert len(captured_ref) == 1
-    # Reference is the OCI registry reference (R5), NOT a local path
-    ref = captured_ref[0]
-    assert ref == "127.0.0.1:5555/charts/redis"
-    assert not ref.endswith(".tgz"), "cosign reference must not be a tarball path"
-    assert "/" in ref  # registry/chart format
-
-
-# ---------------------------------------------------------------------------
-# R5 + R6 + R8: cosign failure — ChartResolutionError raised; helm NEVER called; cleanup
-# ---------------------------------------------------------------------------
+    docker_dir = str(tmp_path / "docker-config")
+    envs = [c[1]["env"] for c in runner.calls]
+    assert len(envs) == 3  # login, pull, cosign
+    for env in envs:
+        assert env["DOCKER_CONFIG"] == docker_dir
+        assert env["HELM_REGISTRY_CONFIG"] == f"{docker_dir}/config.json"
+    cosign_call = runner.of("cosign")[0]
+    assert "hunter2" not in " ".join(cosign_call[0])
+    assert "input" not in cosign_call[1]
 
 
 @pytest.mark.unit
-def test_resolve_cosign_failure_raises_chart_resolution_error_and_cleans_tempdir(
-    tmp_path: pathlib.Path, mocker: Any
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        "",
+        "Pulled: x/y:1\n",
+        "Digest: sha256:abc\n",
+        "Digest: sha256:" + "AB" * 32 + "\n",
+        "Digest: sha256:" + "ab" * 33 + "\n",
+        "Digest: md5:" + "ab" * 32 + "\n",
+        "digest sha256:" + "ab" * 32 + "\n",
+        "xDigest: sha256:" + "ab" * 32 + "\n",
+        f"Digest: {_DIGEST}\nDigest: sha256:" + "cd" * 32 + "\n",
+    ],
+)
+def test_resolve_fails_closed_on_missing_or_malformed_digest(
+    tmp_path: pathlib.Path, mocker: Any, stdout: str
 ) -> None:
-    """cosign non-zero exit: ChartResolutionError raised; helm pull never called (R6/R8).
+    """No single well-formed digest: ChartResolutionError, cosign never runs, tempdir removed."""
+    runner = _Runner(pull_stdout=stdout)
+    _setup(tmp_path, mocker, runner)
 
-    Uses method-level mock (_run_cosign_verify) to avoid shared subprocess.run conflict.
-    The raised ChartResolutionError matches what _run_cosign_verify emits on CalledProcessError.
-    """
-    mocker.patch(
-        _COSIGN_METHOD_PATCH,
-        side_effect=ChartResolutionError(
-            "cosign verify failed for 127.0.0.1:5555/charts/redis: no matching signatures"
-        ),
-    )
-    mock_helm = mocker.patch(_HELM_PATCH)
-    mocker.patch(
-        "aws_eks_helm_deploy.chart.oci.tempfile.mkdtemp",
-        return_value=str(tmp_path),
-    )
-    # Create a sentinel file to check cleanup
-    sentinel = tmp_path / "sentinel.txt"
-    sentinel.write_text("should be cleaned up")
+    chart = OciChart(reference="127.0.0.1:5555/charts/redis", **_VERIFY_KW)
+    with pytest.raises(ChartResolutionError, match="Digest"), chart.resolve():
+        pytest.fail("chart must not be yielded without a verified digest")
 
-    chart = OciChart(
-        reference="127.0.0.1:5555/charts/redis",
-        verify=True,
-        verify_identity="alice@example.com",
-        verify_oidc_issuer="https://accounts.example.com",
-    )
-    with pytest.raises(ChartResolutionError) as exc_info, chart.resolve():
-        pass
-
-    assert "cosign verify failed" in str(exc_info.value)
-    assert "no matching signatures" in str(exc_info.value)
-    # helm pull NEVER called (R6 — verify before pull)
-    assert mock_helm.call_count == 0
-    # Tempdir cleaned (R8)
+    assert runner.of("cosign") == []
     assert not tmp_path.exists()
 
 
 @pytest.mark.unit
-def test_resolve_cosign_timeout_raises_chart_resolution_error(
+def test_resolve_repeated_identical_digest_line_is_accepted(
     tmp_path: pathlib.Path, mocker: Any
 ) -> None:
-    """cosign TimeoutExpired: ChartResolutionError raised; helm never called; cleanup.
+    """The same digest printed twice is not ambiguous."""
+    runner = _Runner(pull_stdout=_PULL_STDOUT + f"Digest: {_DIGEST}\n")
+    _setup(tmp_path, mocker, runner)
 
-    Uses method-level mock to avoid shared subprocess.run conflict.
-    """
-    mocker.patch(
-        _COSIGN_METHOD_PATCH,
-        side_effect=ChartResolutionError(
-            "cosign verify for 127.0.0.1:5555/charts/redis timed out after 120s"
-        ),
-    )
-    mock_helm = mocker.patch(_HELM_PATCH)
-    mocker.patch(
-        "aws_eks_helm_deploy.chart.oci.tempfile.mkdtemp",
-        return_value=str(tmp_path),
-    )
-
-    chart = OciChart(
-        reference="127.0.0.1:5555/charts/redis",
-        verify=True,
-        verify_identity="alice@example.com",
-        verify_oidc_issuer="https://accounts.example.com",
-    )
-    with pytest.raises(ChartResolutionError) as exc_info, chart.resolve():
+    with OciChart(reference="127.0.0.1:5555/charts/redis", **_VERIFY_KW).resolve():
         pass
 
-    assert "timed out" in str(exc_info.value)
-    assert mock_helm.call_count == 0
+    assert runner.of("cosign")[0][0][-1].endswith(f"@{_DIGEST}")
+
+
+@pytest.mark.unit
+def test_resolve_without_verify_ignores_digest_output(tmp_path: pathlib.Path, mocker: Any) -> None:
+    """verify=False: no digest needed, no cosign."""
+    runner = _Runner(pull_stdout="")
+    _setup(tmp_path, mocker, runner)
+
+    with OciChart(reference="127.0.0.1:5555/charts/redis").resolve() as resolved:
+        assert resolved.name == "redis"
+
+    assert runner.of("cosign") == []
+
+
+@pytest.mark.unit
+def test_resolve_cosign_nonzero_exit_raises_and_cleans_tempdir(
+    tmp_path: pathlib.Path, mocker: Any
+) -> None:
+    """cosign non-zero exit: ChartResolutionError (exit 4), chart not yielded, tempdir removed."""
+    runner = _Runner(
+        cosign=subprocess.CalledProcessError(
+            returncode=1, cmd=["cosign"], stderr="no matching signatures"
+        )
+    )
+    _setup(tmp_path, mocker, runner)
+
+    chart = OciChart(reference="127.0.0.1:5555/charts/redis", **_VERIFY_KW)
+    with pytest.raises(ChartResolutionError) as exc_info, chart.resolve():
+        pytest.fail("chart must not be yielded after failed verification")
+
+    assert exc_info.value.exit_code == 4
+    assert "cosign verify failed" in str(exc_info.value)
+    assert "no matching signatures" in str(exc_info.value)
+    assert _DIGEST in str(exc_info.value)
     assert not tmp_path.exists()
 
 
 @pytest.mark.unit
-def test_run_cosign_verify_called_process_error(mocker: Any) -> None:
-    """Direct test of _run_cosign_verify: CalledProcessError → ChartResolutionError.
-
-    Patches subprocess.run in oci.py without any helm interference.
-    """
-    mocker.patch(
-        _COSIGN_RUN_PATCH,
-        side_effect=subprocess.CalledProcessError(
-            returncode=1,
-            cmd=["cosign", "verify"],
-            stderr="no matching signatures",
-        ),
+def test_resolve_cosign_nonzero_exit_without_stderr(tmp_path: pathlib.Path, mocker: Any) -> None:
+    """cosign failing with empty stderr still raises a typed error."""
+    runner = _Runner(
+        cosign=subprocess.CalledProcessError(returncode=1, cmd=["cosign"], stderr=None)
     )
-    chart = OciChart(
-        reference="127.0.0.1:5555/charts/redis",
-        verify=True,
-        verify_identity="alice@example.com",
-        verify_oidc_issuer="https://accounts.example.com",
-    )
-    with pytest.raises(ChartResolutionError) as exc_info:
-        chart._run_cosign_verify()
+    _setup(tmp_path, mocker, runner)
 
-    assert "cosign verify failed" in str(exc_info.value)
-    assert "no matching signatures" in str(exc_info.value)
+    chart = OciChart(reference="127.0.0.1:5555/charts/redis", **_VERIFY_KW)
+    with pytest.raises(ChartResolutionError, match="cosign verify failed"), chart.resolve():
+        pass
 
 
 @pytest.mark.unit
-def test_run_cosign_verify_timeout(mocker: Any) -> None:
-    """Direct test of _run_cosign_verify: TimeoutExpired → ChartResolutionError."""
-    mocker.patch(
-        _COSIGN_RUN_PATCH,
-        side_effect=subprocess.TimeoutExpired(cmd=["cosign"], timeout=120),
-    )
+def test_resolve_cosign_launch_failure_raises(tmp_path: pathlib.Path, mocker: Any) -> None:
+    """cosign missing or not executable: ChartResolutionError (exit 4), never unverified."""
+    runner = _Runner(cosign=FileNotFoundError(2, "No such file or directory: 'cosign'"))
+    _setup(tmp_path, mocker, runner)
+
+    chart = OciChart(reference="127.0.0.1:5555/charts/redis", **_VERIFY_KW)
+    with pytest.raises(ChartResolutionError) as exc_info, chart.resolve():
+        pytest.fail("chart must not be yielded when cosign cannot run")
+
+    assert exc_info.value.exit_code == 4
+    assert "cannot run cosign" in str(exc_info.value)
+    assert not tmp_path.exists()
+
+
+@pytest.mark.unit
+def test_resolve_cosign_timeout_raises(tmp_path: pathlib.Path, mocker: Any) -> None:
+    """cosign TimeoutExpired: ChartResolutionError with the timeout."""
+    runner = _Runner(cosign=subprocess.TimeoutExpired(cmd=["cosign"], timeout=120))
+    _setup(tmp_path, mocker, runner)
+
+    chart = OciChart(reference="127.0.0.1:5555/charts/redis", **_VERIFY_KW)
+    with pytest.raises(ChartResolutionError, match="timed out after 120"), chart.resolve():
+        pass
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("identity", "issuer"),
+    [(None, "https://accounts.example.com"), ("alice@example.com", None), (None, None)],
+)
+def test_resolve_verify_without_identity_or_issuer_fails_closed(
+    tmp_path: pathlib.Path, mocker: Any, identity: str | None, issuer: str | None
+) -> None:
+    """Direct construction with verify=True but no signer constraint never runs cosign."""
+    runner = _Runner()
+    _setup(tmp_path, mocker, runner)
+
     chart = OciChart(
         reference="127.0.0.1:5555/charts/redis",
         verify=True,
-        verify_identity="alice@example.com",
-        verify_oidc_issuer="https://accounts.example.com",
+        verify_identity=identity,
+        verify_oidc_issuer=issuer,
     )
-    with pytest.raises(ChartResolutionError) as exc_info:
-        chart._run_cosign_verify()
+    with pytest.raises(ChartResolutionError, match="identity and an OIDC issuer"), chart.resolve():
+        pass
 
-    assert "timed out" in str(exc_info.value)
-    assert "120" in str(exc_info.value)
+    assert runner.of("cosign") == []
 
 
 # ---------------------------------------------------------------------------
@@ -494,7 +438,7 @@ def test_resolve_secret_str_password_unwrapped_at_single_site(
 
 
 # ---------------------------------------------------------------------------
-# 4-env-var isolation
+# env isolation
 # ---------------------------------------------------------------------------
 
 
@@ -502,7 +446,6 @@ def test_resolve_secret_str_password_unwrapped_at_single_site(
 def test_resolve_passes_4_isolated_env_vars(tmp_path: pathlib.Path, mocker: Any) -> None:
     """All helm subprocess calls receive 4 isolated HELM_/DOCKER_ env vars (RESEARCH §5)."""
     mock_helm = mocker.patch(_HELM_PATCH, return_value=_success())
-    mocker.patch(_COSIGN_METHOD_PATCH)  # method-level mock — no env passed to cosign
     _make_chart_dir(tmp_path, "redis")
     mocker.patch(
         "aws_eks_helm_deploy.chart.oci.tempfile.mkdtemp",
@@ -513,9 +456,6 @@ def test_resolve_passes_4_isolated_env_vars(tmp_path: pathlib.Path, mocker: Any)
         reference="127.0.0.1:5555/charts/redis",
         registry_username="alice",
         registry_password=SecretStr("pass"),
-        verify=True,
-        verify_identity="alice@example.com",
-        verify_oidc_issuer="https://accounts.example.com",
     )
     with chart.resolve():
         pass
@@ -529,7 +469,8 @@ def test_resolve_passes_4_isolated_env_vars(tmp_path: pathlib.Path, mocker: Any)
         assert "HELM_REPOSITORY_CACHE" in env
         # All paths should point inside the tmpdir
         assert str(tmp_path) in env["HELM_REGISTRY_CONFIG"]
-        assert str(tmp_path) in env["DOCKER_CONFIG"]
+        assert env["DOCKER_CONFIG"] == str(tmp_path / "docker-config")
+        assert env["HELM_REGISTRY_CONFIG"] == str(tmp_path / "docker-config" / "config.json")
         assert str(tmp_path) in env["HELM_REPOSITORY_CONFIG"]
         assert str(tmp_path) in env["HELM_REPOSITORY_CACHE"]
 
