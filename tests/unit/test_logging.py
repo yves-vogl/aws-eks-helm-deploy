@@ -241,3 +241,31 @@ def test_stable_fields_contains_obs01_contract() -> None:
         "auth_strategy",
         "duration_ms",
     )
+
+
+# ---------------------------------------------------------------------------
+# Tracebacks must not carry frame locals (they hold tokens and keys)
+# ---------------------------------------------------------------------------
+
+
+def _raise_with_secret_local(token: str) -> None:
+    raise RuntimeError(f"failed after {len(token)} chars")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("log_format", ["json", "human"])
+def test_logged_traceback_omits_frame_locals(
+    capsys: pytest.CaptureFixture[str], log_format: str
+) -> None:
+    configure_logging(Settings(log_format=log_format))  # type: ignore[arg-type]
+    sensitive_value = "s3cr3t-token-value-0123456789"
+
+    try:
+        _raise_with_secret_local(sensitive_value)
+    except RuntimeError:
+        get_logger("test").exception("operation failed")
+
+    err = capsys.readouterr().err
+    assert "RuntimeError" in err
+    assert "_raise_with_secret_local" in err
+    assert sensitive_value not in err

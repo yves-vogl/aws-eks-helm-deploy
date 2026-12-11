@@ -104,8 +104,10 @@ def main(argv: list[str] | None = None) -> int:
     except PipeError as exc:
         pipe.fail(exc.user_message)
         return exc.exit_code
-    except Exception:  # noqa: BLE001
-        pipe.fail("Unexpected error — see logs")
+    except Exception:
+        # Without this log line the run ends with "see logs" and no traceback anywhere.
+        logger.exception("unexpected_error")
+        pipe.fail("Unexpected error — see the traceback above")
         return 99
 
 

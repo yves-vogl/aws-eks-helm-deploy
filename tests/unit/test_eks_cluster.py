@@ -135,3 +135,19 @@ def test_get_cluster_access_uses_session_region() -> None:
 
     assert result.region == "us-east-1"
     assert result.name == "us-cluster"
+
+
+@pytest.mark.unit
+def test_get_cluster_access_unreachable_endpoint_raises_cluster_access_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A connection failure is a cluster-access failure (exit 3), not an unexpected error."""
+    monkeypatch.setenv("AWS_ENDPOINT_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("AWS_MAX_ATTEMPTS", "1")
+    session = boto3.Session(**_DUMMY_CREDS)
+
+    with pytest.raises(ClusterAccessError) as exc_info:
+        get_cluster_access(session, "unreachable", "eu-central-1")
+
+    assert exc_info.value.exit_code == 3
+    assert "127.0.0.1:9" in str(exc_info.value)

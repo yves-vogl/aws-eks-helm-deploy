@@ -125,7 +125,7 @@ def test_main_catches_unexpected_exception_returns_99(
     result = main()
 
     assert result == 99
-    mock_pipe.fail.assert_called_once_with("Unexpected error — see logs")
+    mock_pipe.fail.assert_called_once_with("Unexpected error — see the traceback above")
 
 
 # ---------------------------------------------------------------------------
@@ -146,7 +146,7 @@ def test_main_catches_bare_exception(_fake_strategy: object, mocker: MockerFixtu
     result = main()
 
     assert result == 99
-    mock_pipe.fail.assert_called_once_with("Unexpected error — see logs")
+    mock_pipe.fail.assert_called_once_with("Unexpected error — see the traceback above")
 
 
 @pytest.mark.unit
@@ -585,3 +585,57 @@ def test_main_calls_warn_on_v1_env_vars_after_configure_logging_and_before_dispa
     warn_idx = logs.index(warn_events[0])
     auth_idx = logs.index(auth_events[0])
     assert warn_idx < auth_idx
+
+
+# ---------------------------------------------------------------------------
+# Exit codes with the real PipeIO (regression: the toolkit's fail() exited 1)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("error", "expected_code"),
+    [
+        (HelmExecutionError("helm failed"), 5),
+        (ConfigurationError("bad config"), 1),
+    ],
+)
+def test_main_returns_typed_exit_code_with_real_pipe_io(
+    _fake_strategy: object,
+    mocker: MockerFixture,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+    expected_code: int,
+) -> None:
+    """main() returns the error's exit code; PipeIO.fail() must not call sys.exit()."""
+    # A real configure_logging() would bind structlog to capsys' stream, which is
+    # closed after this test and breaks every later test that logs.
+    mocker.patch("aws_eks_helm_deploy.cli.configure_logging")
+    mock_upgrade_cls = mocker.patch("aws_eks_helm_deploy.cli.UpgradeAction")
+    mock_upgrade_cls.return_value.run.side_effect = error
+
+    from aws_eks_helm_deploy.cli import main
+
+    assert main() == expected_code
+    assert f"✖ {error}" in capsys.readouterr().out
+
+
+@pytest.mark.unit
+def test_main_logs_traceback_for_unexpected_exception(
+    _fake_strategy: object, mocker: MockerFixture
+) -> None:
+    """The 99 path logs the exception so "see the traceback above" points at something."""
+    mocker.patch("aws_eks_helm_deploy.cli.PipeIO")
+    mocker.patch("aws_eks_helm_deploy.cli.configure_logging")
+    mock_upgrade_cls = mocker.patch("aws_eks_helm_deploy.cli.UpgradeAction")
+    mock_upgrade_cls.return_value.run.side_effect = RuntimeError("kaboom")
+
+    from aws_eks_helm_deploy.cli import main
+
+    with capture_logs() as logs:
+        assert main() == 99
+
+    errors = [e for e in logs if e["event"] == "unexpected_error"]
+    assert len(errors) == 1
+    assert errors[0]["log_level"] == "error"
+    assert errors[0]["exc_info"] is True
