@@ -21,9 +21,21 @@ Dependabot is configured so that Python dependency bumps use `chore` and base-im
 ## 2. The release PR
 
 On every push to `main`, `.github/workflows/release-please.yml` opens or updates a single
-release PR. The PR bumps the version in `pyproject.toml` and in the `image:` line of
-`pipe.yml`, and adds the new section to `CHANGELOG.md`. The version state is kept in
-`.release-please-manifest.json`; the configuration is `.release-please-config.json`.
+release PR. The PR bumps the version in `pyproject.toml`, in the project entry of `uv.lock`
+and in the `image:` line of `pipe.yml`, and adds the new section to `CHANGELOG.md`. The
+version state is kept in `.release-please-manifest.json`; the configuration is
+`.release-please-config.json`.
+
+release-please opens and updates the PR with `GITHUB_TOKEN`, and GitHub does not start
+workflows for events caused by that token. The required checks therefore do not run on the
+release PR by themselves. To run them, close and reopen the PR as a maintainer:
+
+```bash
+gh pr close <number> --repo yves-vogl/aws-eks-helm-deploy
+gh pr reopen <number> --repo yves-vogl/aws-eks-helm-deploy
+```
+
+Repeat this after every push to `main` that updates the release PR.
 
 Review the generated changelog. Merging is a maintainer decision; contributors should not
 merge the release PR.
