@@ -61,9 +61,10 @@ RUN git clone --depth 1 --branch "v${HELM_VERSION}" https://github.com/helm/helm
 WORKDIR /src/helm
 # helm 4.2.4 is the last 4.2 release; its go.mod pins vulnerable versions of:
 #   oras.land/oras-go/v2 v2.6.1  — CVE-2026-50163 (crafted tarball hardlinks), fixed 2.6.2
-#   golang.org/x/crypto  v0.54.0 — CVE-2026-56854 (x/crypto/ssh auth bypass), fixed 0.55.0
+#   golang.org/x/crypto  v0.54.0 — CVE-2026-56854 (x/crypto/ssh auth bypass), fixed 0.55.0;
+#                        0.58.0 is the minimum x/net 0.62.0 accepts
 #   golang.org/x/net     v0.56.0 — CVE-2026-78661 / CVE-2026-78669 (html, http2 DoS), fixed 0.62.0
-RUN go get oras.land/oras-go/v2@v2.6.2 golang.org/x/crypto@v0.55.0 golang.org/x/net@v0.62.0 \
+RUN go get oras.land/oras-go/v2@v2.6.2 golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 \
     && go mod tidy
 RUN GOARCH=${TARGETARCH} go build -trimpath \
       -ldflags "-w -s \
