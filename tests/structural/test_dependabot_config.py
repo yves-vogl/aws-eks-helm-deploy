@@ -1,6 +1,6 @@
 """Structural tests for .github/dependabot.yml (Phase 6 / CI-05 / SEC-08 / D6 / RESEARCH C3).
 
-Asserts: 3 ecosystems, pip uses chore prefix (C3), docker uses fix prefix (SEC-08),
+Asserts: 3 ecosystems, uv uses chore prefix (C3), docker uses fix prefix (SEC-08),
 explicit groups blocks, weekly schedule for all ecosystems.
 """
 
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.unit
 # ---------------------------------------------------------------------------
 
 DEPENDABOT_YML_PATH = pathlib.Path(__file__).resolve().parents[2] / ".github" / "dependabot.yml"
-EXPECTED_ECOSYSTEMS: frozenset[str] = frozenset({"pip", "docker", "github-actions"})
+EXPECTED_ECOSYSTEMS: frozenset[str] = frozenset({"uv", "docker", "github-actions"})
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -56,20 +56,25 @@ def test_dependabot_yml_exists() -> None:
 
 
 def test_dependabot_has_three_ecosystems(config: dict[str, Any]) -> None:
-    """dependabot.yml must configure exactly 3 ecosystems: pip, docker, github-actions (D6)."""
+    """dependabot.yml must configure exactly 3 ecosystems: uv, docker, github-actions.
+
+    The ``uv`` ecosystem (not ``pip``) is required so Dependabot updates ``uv.lock``
+    together with ``pyproject.toml``; ``pip`` bumps only the requirement ranges and
+    leaves the lockfile stale.
+    """
     actual: frozenset[str] = frozenset(entry["package-ecosystem"] for entry in config["updates"])
     assert actual == EXPECTED_ECOSYSTEMS, f"Expected ecosystems {EXPECTED_ECOSYSTEMS}, got {actual}"
 
 
-def test_pip_ecosystem_uses_chore_prefix(config: dict[str, Any]) -> None:
-    """pip ecosystem must use 'chore' commit-message prefix (C3 correction).
+def test_uv_ecosystem_uses_chore_prefix(config: dict[str, Any]) -> None:
+    """uv ecosystem must use 'chore' commit-message prefix (C3 correction).
 
     Using 'fix' would cause release-please to cut a patch release on every
     Python dep bump — the C3 correction prevents this.
     """
-    prefix = _get_ecosystem(config, "pip")["commit-message"]["prefix"]
+    prefix = _get_ecosystem(config, "uv")["commit-message"]["prefix"]
     assert prefix == "chore", (
-        f"pip commit-message.prefix must be 'chore' (C3 correction), got {prefix!r}"
+        f"uv commit-message.prefix must be 'chore' (C3 correction), got {prefix!r}"
     )
 
 

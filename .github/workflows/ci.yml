@@ -38,6 +38,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras --frozen
 
+      - name: uv.lock in sync with pyproject.toml
+        # `uv sync --frozen` installs whatever uv.lock says and never notices a
+        # pyproject.toml change that was not relocked.
+        run: uv lock --check
+
       - name: ruff check
         run: uv run ruff check src/ tests/
 

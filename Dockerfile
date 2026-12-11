@@ -2,8 +2,8 @@
 ARG PYTHON_VERSION=3.13
 ARG UV_VERSION=0.11.21
 ARG HELM_VERSION=4.2.4
-ARG HELM_DIFF_VERSION=3.15.11
-ARG COSIGN_VERSION=3.1.3
+ARG HELM_DIFF_VERSION=3.15.16
+ARG COSIGN_VERSION=3.1.6
 
 # Base image digests — pinned for reproducible builds and supply-chain safety.
 # Dependabot's `docker` ecosystem (.github/dependabot.yml) keeps these current
@@ -12,9 +12,9 @@ ARG COSIGN_VERSION=3.1.3
 # Resolve via: docker buildx imagetools inspect <image>:<tag>
 ARG PYTHON_BASE_DIGEST=sha256:05b95397cac02b060ff1251afaa78087d92d7034369afbc8eb765631cada8257
 ARG DEBIAN_BASE_DIGEST=sha256:96e378d7e6531ac9a15ad505478fcc2e69f371b10f5cdf87857c4b8188404716
-# golang:1.26.7-bookworm (buildpack-deps:bookworm-scm base — ships git, so no
+# golang:1.27.5-bookworm (buildpack-deps:bookworm-scm base — ships git, so no
 # extra apt-get is needed in the go-source-build stage below).
-ARG GOLANG_BASE_DIGEST=sha256:6ef6e30f0ea5c384f6d111cf856e024e3086bbdcb1779da3f3b3fbba0aea53d2
+ARG GOLANG_BASE_DIGEST=sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 
 # ── Stage 0: uv binary source ────────────────────────────────────────────────
 # Named stage required: Docker does not support ARG interpolation in COPY --from
@@ -39,28 +39,16 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable --compile-bytecode
 
 # ── Stage 2: Go toolchain source-build (helm, cosign, helm-diff) ────────────
-# 2026-08 / SEC-06: upstream helm/cosign/helm-diff have NOT yet cut a release
-# built against Go >= 1.26.6 (Go 1.26.6 fixed CVE-2026-33818, -39821, -39822,
-# -46600, -56853, -56858, -56859, -56860, -56862 in the stdlib; released
-# 2026-08-13, AFTER helm v4.2.4 (2026-08-13) / cosign v3.1.3 (2026-08-06) /
-# helm-diff v3.15.11 (2026-08-01) were cut). Pre-built release binaries for
-# all three tools therefore carry stdlib CVEs that have a published fix
-# with no published fixed *binary* to consume. Per the "a real CVE is never
-# suppressed" gate policy, we build the exact pinned upstream release TAGS
-# ourselves against a newer Go toolchain instead of trusting a stale
-# pre-built binary. Module-level CVEs surfaced by the same scan (oras-go,
-# golang.org/x/mod, golang.org/x/text, google.golang.org/grpc) are bumped
-# explicitly below via `go get`, each citing the CVE it closes — mirrors the
-# `[tool.uv] override-dependencies` pattern used for the Python side
-# (pyproject.toml) for the same class of problem.
+# The three tools are built from their pinned upstream release tags with a current
+# Go toolchain instead of downloading release binaries. Release binaries carry the
+# Go stdlib of the day they were cut, so stdlib CVEs fixed later stay in them until
+# upstream ships another release. Indirect Go modules with a published fix that
+# upstream has not picked up yet are bumped with `go get`, each citing its CVE —
+# the Go counterpart of `[tool.uv] override-dependencies` in pyproject.toml.
 #
-# Supply-chain note: this trades "verify sha256sum of a downloaded binary
-# against a checksums file fetched over the same channel" for "git clone a
-# tag + Go module proxy/sumdb verification of every dependency" (GONOSUMCHECK
-# is on by default; every module hash is checked against sum.golang.org).
-# GPG verification of the upstream release tags is a further hardening step
-# NOT implemented here — flagged for loop-security-engineer follow-up.
-FROM golang:1.26.7-bookworm@${GOLANG_BASE_DIGEST} AS go-source-build
+# Supply chain: every module hash is checked against sum.golang.org. The upstream
+# tags themselves are not GPG-verified.
+FROM golang:1.27.5-bookworm@${GOLANG_BASE_DIGEST} AS go-source-build
 ENV CGO_ENABLED=0 \
     GOOS=linux \
     GOFLAGS=-mod=mod
@@ -71,13 +59,12 @@ ARG HELM_VERSION
 ARG TARGETARCH
 RUN git clone --depth 1 --branch "v${HELM_VERSION}" https://github.com/helm/helm.git helm
 WORKDIR /src/helm
-# oras.land/oras-go/v2 v2.6.1 (indirect, OCI registry client) — CVE-2026-50163
-# (information disclosure / arbitrary file write via crafted tarball
-# hardlinks). Fixed 2.6.2; not yet consumed by a helm patch release.
-# golang.org/x/crypto v0.54.0 (indirect) — CVE-2026-56854 (x/crypto/ssh:
-# authentication bypass, source-address restrictions not enforced). Fixed
-# 0.55.0. Same CVE as the helm-diff stage below; helm carries it too.
-RUN go get oras.land/oras-go/v2@v2.6.2 golang.org/x/crypto@v0.55.0 \
+# helm 4.2.4 is the last 4.2 release; its go.mod pins vulnerable versions of:
+#   oras.land/oras-go/v2 v2.6.1  — CVE-2026-50163 (crafted tarball hardlinks), fixed 2.6.2
+#   golang.org/x/crypto  v0.54.0 — CVE-2026-56854 (x/crypto/ssh auth bypass), fixed 0.55.0;
+#                        0.58.0 is the minimum x/net 0.62.0 accepts
+#   golang.org/x/net     v0.56.0 — CVE-2026-78661 / CVE-2026-78669 (html, http2 DoS), fixed 0.62.0
+RUN go get oras.land/oras-go/v2@v2.6.2 golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 \
     && go mod tidy
 RUN GOARCH=${TARGETARCH} go build -trimpath \
       -ldflags "-w -s \
@@ -91,18 +78,7 @@ WORKDIR /src
 ARG COSIGN_VERSION
 RUN git clone --depth 1 --branch "v${COSIGN_VERSION}" https://github.com/sigstore/cosign.git cosign
 WORKDIR /src/cosign
-# golang.org/x/mod v0.37.0 (indirect) — CVE-2026-56864 / CVE-2026-56865
-# (malicious GOSUMDB/GOPROXY could forge sumdb responses). Fixed 0.40.0.
-# golang.org/x/text v0.38.0 (indirect) — CVE-2026-56852 (DoS via invalid
-# UTF-8 input). Fixed 0.39.0; bumped to 0.41.0 because golang.org/x/mod
-# v0.40.0 transitively requires golang.org/x/text >= 0.41.0.
-# google.golang.org/grpc (indirect) — GHSA-hrxh-6v49-42gf (xDS RBAC and
-# HTTP/2) was fixed in 1.82.1, which this line pinned; 1.82.1 then turned out
-# vulnerable itself: CVE-2026-84304 (fixed 1.83.1) and CVE-2026-84445 (xDS
-# server DoS, fixed 1.82.2 / 1.83.2). 1.83.2 is the first version clear of all
-# three.
-RUN go get golang.org/x/mod@v0.40.0 golang.org/x/text@v0.41.0 google.golang.org/grpc@v1.83.2 \
-    && go mod tidy
+# cosign 3.1.6 already requires fixed versions of every module the image scan flags.
 # Matches the upstream `cosign:` Makefile target (CGO_ENABLED=0, no
 # pivkey/pkcs11 build tags — same feature set as the release binary we
 # previously downloaded).
@@ -118,14 +94,7 @@ WORKDIR /src
 ARG HELM_DIFF_VERSION
 RUN git clone --depth 1 --branch "v${HELM_DIFF_VERSION}" https://github.com/databus23/helm-diff.git helm-diff
 WORKDIR /src/helm-diff
-# Same oras-go CVE-2026-50163 as helm above (helm-diff vendors helm.sh/helm/v4
-# and inherits its indirect oras-go dependency).
-# golang.org/x/crypto v0.54.0 (indirect) — CVE-2026-56854 (x/crypto/ssh:
-# authentication bypass, source-address restrictions in authorized_keys are
-# not enforced). Fixed 0.55.0. Trivy reports this for the plugin binary only;
-# the helm and cosign binaries built above scan clean.
-RUN go get oras.land/oras-go/v2@v2.6.2 golang.org/x/crypto@v0.55.0 \
-    && go mod tidy
+# helm-diff 3.15.16 already requires fixed versions of every module the image scan flags.
 # Plugin layout mirrors the upstream `make dist` target: plugin.yaml +
 # bin/diff under a single `diff/` directory (README/LICENSE omitted — not
 # read by Helm's plugin loader).

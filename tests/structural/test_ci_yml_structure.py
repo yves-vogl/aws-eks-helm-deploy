@@ -154,3 +154,14 @@ def test_trivy_jobs_validate_trivyignore_grammar(ci_workflow: dict[str, Any]) ->
             f"SEC-04 + D2 violation: trivy job '{job_name}' does not validate"
             " .trivyignore grammar before scanning."
         )
+
+
+def test_lint_job_checks_lockfile_is_in_sync(ci_workflow: dict[str, Any]) -> None:
+    """lint-typecheck must run `uv lock --check`.
+
+    Every other job installs with `uv sync --frozen`, which trusts uv.lock blindly; without
+    this step a pyproject.toml bump that was not relocked goes unnoticed.
+    """
+    steps: list[dict[str, Any]] = ci_workflow["jobs"]["lint-typecheck"]["steps"]
+    runs = [str(step.get("run", "")).strip() for step in steps]
+    assert "uv lock --check" in runs, f"lint-typecheck steps lack `uv lock --check`: {runs}"
