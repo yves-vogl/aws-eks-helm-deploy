@@ -17,8 +17,9 @@ pytestmark = pytest.mark.unit
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 CONFIG_PATH = REPO_ROOT / ".release-please-config.json"
 MANIFEST_PATH = REPO_ROOT / ".release-please-manifest.json"
-REQUIRED_KEYS: frozenset[str] = frozenset(
-    {"$schema", "release-type", "package-name", "extra-files"}
+REQUIRED_KEYS: frozenset[str] = frozenset({"$schema", "packages"})
+REQUIRED_PACKAGE_KEYS: frozenset[str] = frozenset(
+    {"release-type", "package-name", "extra-files", "include-component-in-tag", "include-v-in-tag"}
 )
 
 # ---------------------------------------------------------------------------
@@ -30,6 +31,12 @@ REQUIRED_KEYS: frozenset[str] = frozenset(
 def config() -> dict[str, Any]:
     """Load .release-please-config.json once for the module."""
     return json.loads(CONFIG_PATH.read_text())  # type: ignore[no-any-return]
+
+
+@pytest.fixture(scope="module")
+def package(config: dict[str, Any]) -> dict[str, Any]:
+    """The root ('.') package block of the manifest config."""
+    return config["packages"]["."]  # type: ignore[no-any-return]
 
 
 # ---------------------------------------------------------------------------
@@ -58,19 +65,41 @@ def test_config_has_required_keys(config: dict[str, Any]) -> None:
     assert not missing, f"Missing required keys in .release-please-config.json: {missing}"
 
 
-def test_release_type_is_python(config: dict[str, Any]) -> None:
+def test_config_declares_root_package(config: dict[str, Any]) -> None:
+    """The manifest releaser only releases paths listed under `packages` (#129).
+
+    Without a `packages` block release-please logs "Splitting 0 commits" and
+    never opens a release PR. The manifest key must match the config key.
+    """
+    assert set(config["packages"]) == {"."}
+    assert set(json.loads(MANIFEST_PATH.read_text())) == set(config["packages"])
+
+
+def test_package_has_required_keys(package: dict[str, Any]) -> None:
+    """The root package carries the per-package release options (D1)."""
+    missing = REQUIRED_PACKAGE_KEYS - set(package)
+    assert not missing, f"Missing keys in packages['.']: {missing}"
+
+
+def test_tag_format_is_v_prefixed_without_component(package: dict[str, Any]) -> None:
+    """Tags must stay vX.Y.Z (matches v2.0.0 / v3.0.0 and release.yml's v* trigger)."""
+    assert package["include-component-in-tag"] is False
+    assert package["include-v-in-tag"] is True
+
+
+def test_release_type_is_python(package: dict[str, Any]) -> None:
     """release-type must be 'python' so release-please updates pyproject.toml (D1)."""
-    assert config["release-type"] == "python"
+    assert package["release-type"] == "python"
 
 
-def test_package_name_is_aws_eks_helm_deploy(config: dict[str, Any]) -> None:
+def test_package_name_is_aws_eks_helm_deploy(package: dict[str, Any]) -> None:
     """package-name must match the distribution name (D1)."""
-    assert config["package-name"] == "aws-eks-helm-deploy"
+    assert package["package-name"] == "aws-eks-helm-deploy"
 
 
-def test_extra_files_lists_pipe_yml(config: dict[str, Any]) -> None:
+def test_extra_files_lists_pipe_yml(package: dict[str, Any]) -> None:
     """extra-files must include pipe.yml with type=yaml and jsonpath=$.image (D1 + RESEARCH)."""
-    extra_files: list[dict[str, str]] = config["extra-files"]
+    extra_files: list[dict[str, str]] = package["extra-files"]
     matching = [
         entry
         for entry in extra_files

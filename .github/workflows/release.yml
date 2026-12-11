@@ -1,5 +1,7 @@
 # Phase 6 / IMAGE-04 / IMAGE-05 / CI-03 — Release pipeline (build half).
-# Triggered when release-please's Release PR is merged and pushes a `v*` tag.
+# Triggered by a `v*` tag push, by workflow_dispatch (re-release), or by
+# workflow_call from release-please.yml (tags created with GITHUB_TOKEN do not
+# fire push events, so release-please calls this workflow directly).
 # Builds linux/amd64 + linux/arm64 NATIVELY on ubuntu-24.04 + ubuntu-24.04-arm
 # runners (NO QEMU — see RESEARCH §Common Pitfalls #2 / D4).
 #
@@ -20,6 +22,12 @@ on:
       tag:
         description: "Tag to (re-)release (e.g. v2.0.0)"
         required: true
+  workflow_call:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. v2.0.0)"
+        type: string
+        required: true
 
 # Top-level permissions are read-only per OpenSSF Scorecard best practice
 # (least-privilege GITHUB_TOKEN); all write scopes are hoisted to job level on
@@ -28,7 +36,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref }}
   cancel-in-progress: false   # Pitfall #4: never cancel a half-pushed release
 
 env:
@@ -62,6 +70,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # inputs.tag is set for dispatch and workflow_call; tag pushes use github.ref.
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -117,6 +128,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # inputs.tag is set for dispatch and workflow_call; tag pushes use github.ref.
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -135,14 +149,14 @@ jobs:
 
       - name: Compute version tags
         id: tags
-        # ${{ github.ref_name }} is the tag (e.g. v2.0.0). Strip the leading "v" for SemVer.
-        # The :2 rolling-major tag tracks the current v2.x release per CONTEXT D10 / MIG-01.
+        # inputs.tag (dispatch / workflow_call) wins; tag pushes fall back to ref_name.
+        # The rolling :MAJOR tag tracks the current major per CONTEXT D10 / MIG-01.
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          REF="${{ github.ref_name }}"
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            REF="${{ inputs.tag }}"
-          fi
+          REF="${TAG_INPUT:-$REF_NAME}"
           # Strip leading "v" — fail if absent (defensive)
           [[ "$REF" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[A-Za-z0-9.-]+)?$ ]] || { echo "Tag does not match vMAJOR.MINOR.PATCH[-PRE]: $REF" >&2; exit 1; }
           MAJOR="${BASH_REMATCH[1]}"
@@ -303,14 +317,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # inputs.tag is set for dispatch and workflow_call; tag pushes use github.ref.
+          ref: ${{ inputs.tag || github.ref }}
 
-      - name: Resolve tag (handles workflow_dispatch with `inputs.tag`)
+      - name: Resolve tag (inputs.tag for dispatch / workflow_call, else ref_name)
         id: resolve_tag
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          REF="${{ github.ref_name }}"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.tag }}" ]; then
-            REF="${{ inputs.tag }}"
-          fi
+          REF="${TAG_INPUT:-$REF_NAME}"
           # Strip the leading "v" — the sign-and-attest job tags the GHCR
           # manifest as :MAJOR.MINOR.PATCH, :MAJOR, and :latest (no "v" prefix).
           VERSION="${REF#v}"

@@ -1,5 +1,5 @@
 # Phase 6 / SEC-07 — Daily Trivy rescan of the published GHCR image.
-# Scans :latest AND :2 tags. CRITICAL+HIGH findings → SARIF upload + auto-issue.
+# Scans :latest AND the current major tag (derived from the release-please manifest). CRITICAL+HIGH findings → SARIF upload + auto-issue.
 # Pitfall #1: scheduled workflow does NOT request id-token:write (cron is not PR-triggered
 # but the discipline applies — no OIDC token elevation outside release.yml).
 name: security-rescan
@@ -19,8 +19,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tags:
+    name: resolve image tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Derive current major from release-please manifest
+        id: resolve
+        run: |
+          set -euo pipefail
+          MAJOR="$(jq -r '."."' .release-please-manifest.json | cut -d. -f1)"
+          [[ "${MAJOR}" =~ ^[0-9]+$ ]] || { echo "Cannot derive major from manifest: ${MAJOR}" >&2; exit 1; }
+          echo "matrix=$(jq -cn --arg m "${MAJOR}" '["latest", $m]')" >> "$GITHUB_OUTPUT"
+
   rescan:
     name: trivy rescan (${{ matrix.tag }})
+    needs: [tags]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -30,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tag: [latest, "2"]
+        tag: ${{ fromJSON(needs.tags.outputs.matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

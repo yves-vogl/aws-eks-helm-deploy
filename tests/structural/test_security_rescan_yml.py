@@ -1,6 +1,6 @@
 """Structural tests for .github/workflows/security-rescan.yml (Phase 6 / SEC-07).
 
-Asserts: daily cron trigger, workflow_dispatch, no id-token:write, matrix over both
+Asserts: daily cron trigger, workflow_dispatch, no id-token:write, matrix over derived
 tags, SARIF upload step, issue-creator script invoked, Trivy action SHA-pinned,
 bootstrap-graceful probe step, ubuntu-24.04 runner, minimal permissions block.
 """
@@ -32,7 +32,6 @@ SECURITY_RESCAN_YML_PATH = (
 SHA_PIN_PATTERN: re.Pattern[str] = re.compile(r"@[0-9a-f]{40}(?:\s|$)")
 
 EXPECTED_CRON = "17 6 * * *"
-EXPECTED_MATRIX_TAGS: frozenset[str] = frozenset({"latest", "2"})
 
 # ---------------------------------------------------------------------------
 # Module-level fixture
@@ -178,16 +177,25 @@ def test_security_rescan_permissions_minimal(workflow: dict[str, Any]) -> None:
     )
 
 
-def test_security_rescan_matrix_covers_latest_and_2(workflow: dict[str, Any]) -> None:
-    """Matrix tag list must cover both 'latest' and '2' (SEC-07: scans both published tags)."""
-    rescan_job: dict[str, Any] = workflow.get("jobs", {}).get("rescan", {})
-    matrix: dict[str, Any] = rescan_job.get("strategy", {}).get("matrix", {})
-    tags: list[Any] = matrix.get("tag", [])
-    # Normalize to strings (YAML may parse "2" as int 2 if unquoted)
-    tag_strings: frozenset[str] = frozenset(str(t) for t in tags)
-    assert tag_strings >= EXPECTED_MATRIX_TAGS, (
-        f"Matrix must include tags {EXPECTED_MATRIX_TAGS}; got {tag_strings}. "
-        "SEC-07 requires scanning both :latest and :2 published image tags."
+def test_security_rescan_matrix_is_derived_from_manifest(workflow: dict[str, Any]) -> None:
+    """Matrix tags come from a `tags` job that reads the release-please manifest (#129).
+
+    A hard-coded major tag goes stale on every major bump.
+    """
+    jobs: dict[str, Any] = workflow.get("jobs", {})
+    rescan_job: dict[str, Any] = jobs.get("rescan", {})
+    needs: Any = rescan_job.get("needs")
+    needs_list = [needs] if isinstance(needs, str) else list(needs or [])
+    assert "tags" in needs_list, f"rescan must depend on the 'tags' job; got needs={needs!r}"
+    tag_matrix: Any = rescan_job.get("strategy", {}).get("matrix", {}).get("tag")
+    assert isinstance(tag_matrix, str) and "fromJSON(needs.tags.outputs.matrix)" in tag_matrix, (
+        f"matrix.tag must come from fromJSON(needs.tags.outputs.matrix); got {tag_matrix!r}"
+    )
+    run_text = "\n".join(str(s.get("run", "")) for s in jobs.get("tags", {}).get("steps", []))
+    assert ".release-please-manifest.json" in run_text
+    assert '"latest"' in run_text, "derived matrix must include the 'latest' tag"
+    assert not re.search(r"\[\s*latest\s*,", SECURITY_RESCAN_YML_PATH.read_text()), (
+        "no hard-coded tag list may remain in security-rescan.yml"
     )
 
 
