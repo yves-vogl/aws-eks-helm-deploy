@@ -78,7 +78,9 @@ WORKDIR /src
 ARG COSIGN_VERSION
 RUN git clone --depth 1 --branch "v${COSIGN_VERSION}" https://github.com/sigstore/cosign.git cosign
 WORKDIR /src/cosign
-# cosign 3.1.6 already requires fixed versions of every module the image scan flags.
+# cosign 3.1.6 (latest release) pins a vulnerable version of:
+#   github.com/klauspost/compress v1.20.1 — CVE-2026-116591, fixed 1.20.2
+RUN go get github.com/klauspost/compress@v1.20.2 && go mod tidy
 # Matches the upstream `cosign:` Makefile target (CGO_ENABLED=0, no
 # pivkey/pkcs11 build tags — same feature set as the release binary we
 # previously downloaded).
