@@ -1,26 +1,24 @@
 """Secure kubeconfig tempfile writer for aws-eks-helm-deploy.
 
-Requirements traceability:
-  - CHART-01 prerequisite: provides the kubeconfig path that HelmClient consumes.
-  - PIPE-01 prerequisite: the kubeconfig bridges the EKS cluster descriptor to
-    the helm subprocess via a 0600-permissioned tempfile.
+Provides the kubeconfig path that HelmClient consumes. The kubeconfig bridges the EKS
+cluster descriptor to the helm subprocess via a 0600-permissioned tempfile.
 
 Security notes:
-  - Pitfall 1 (ca_data verbatim): cluster.ca_data is already base64-encoded;
+  - ca_data is passed verbatim: cluster.ca_data is already base64-encoded;
     write it directly to certificate-authority-data WITHOUT decoding. Decoding
     and re-encoding introduces base64 padding divergence (moto vs real AWS).
-  - Pitfall 2 (chmod-before-write, T-03-01): os.chmod(path, 0o600) fires
+  - chmod before write: os.chmod(path, 0o600) fires
     IMMEDIATELY after NamedTemporaryFile creates the empty file, BEFORE
     path.write_text(). The race window is "empty file at default umask mode" —
     zero credential material at that point. write_text fires only after chmod.
-  - T-03-02 (token in FILE not argv): the token is written to the kubeconfig
+  - Token in file, not argv: the token is written to the kubeconfig
     file; helm receives --kubeconfig /tmp/eks-kubeconfig-XXX.yaml in argv.
     ps ax shows the path, not the token.
 
-Error layering (Deviation 2 from PLAN.md):
+Error layering:
   This module does NOT raise KubeconfigError. OSError / PermissionError from
   NamedTemporaryFile, os.chmod, or write_text propagate as-is. The action layer
-  (Plan 03-04's actions/upgrade.py) wraps the with write_kubeconfig(...) call in
+  (actions/upgrade.py) wraps the with write_kubeconfig(...) call in
   try: ... except OSError as exc: raise KubeconfigError(...) from exc.
   This keeps the writer testable in isolation and puts error context (which
   cluster? which release?) at the call site where it is available.
@@ -49,7 +47,7 @@ def _build_kubeconfig_yaml(cluster: ClusterAccess, token: str) -> str:
 
     The structure mirrors what 'aws eks update-kubeconfig' produces but uses an
     inlined token (user.token) instead of an exec: credential provider block.
-    ca_data is passed through verbatim from cluster.ca_data (Pitfall 1 mitigation).
+    ca_data is passed through verbatim from cluster.ca_data.
 
     Args:
         cluster: ClusterAccess descriptor with name, endpoint, ca_data, region.
@@ -99,7 +97,7 @@ def write_kubeconfig(cluster: ClusterAccess, token: str) -> Iterator[pathlib.Pat
     """Yield a Path to a securely-permissioned tempfile kubeconfig.
 
     Creates an empty tempfile, sets mode 0600 (before writing any content to
-    close the race window per T-03-01), writes the kubeconfig YAML, yields the
+    close the race window), writes the kubeconfig YAML, yields the
     path, then deletes the file on exit — even if the with block raises.
 
     Args:
@@ -115,7 +113,7 @@ def write_kubeconfig(cluster: ClusterAccess, token: str) -> Iterator[pathlib.Pat
     Note:
         OSError / PermissionError from filesystem operations propagate as-is.
         The action layer (actions/upgrade.py) wraps this in a KubeconfigError
-        handler (see Deviation 2 in PLAN.md).
+        handler.
     """
     with tempfile.NamedTemporaryFile(
         mode="w",
@@ -124,7 +122,7 @@ def write_kubeconfig(cluster: ClusterAccess, token: str) -> Iterator[pathlib.Pat
         prefix="eks-kubeconfig-",
     ) as tmp:
         path = pathlib.Path(tmp.name)
-    # File exists but is EMPTY; set 0600 BEFORE writing content (Pitfall 2 / T-03-01)
+    # File exists but is EMPTY; set 0600 BEFORE writing content
     os.chmod(path, 0o600)
     try:
         path.write_text(_build_kubeconfig_yaml(cluster, token))

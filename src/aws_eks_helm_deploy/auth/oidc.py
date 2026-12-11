@@ -1,23 +1,21 @@
 """OidcWebIdentityStrategy — exchanges a Bitbucket OIDC JWT for short-lived AWS credentials.
 
-Requirements traceability:
-  - AUTH-03: implements the OIDC web-identity credential provider using
-    STS AssumeRoleWithWebIdentity with botocore.UNSIGNED (unauthenticated call).
+Implements the OIDC web-identity credential provider using STS AssumeRoleWithWebIdentity
+with botocore.UNSIGNED (unauthenticated call).
 
-Security note (STRIDE T-04-03-01 / T-04-03-03 / T-04-03-04):
+Security note:
   - The pipe does NOT re-validate the OIDC JWT — STS validates the ``aud`` claim
     against the OIDC provider's JWKS. The ``audience`` constructor argument is recorded
     for traceability/debug logging only. The IAM trust-policy template
-    (Plan 04-04 / docs/guides/oidc-setup.md) is the consumer-side gate that constrains
+    (see docs/guides/oidc-setup.md) is the consumer-side gate that constrains
     which ``aud`` values can assume the role.
-  - ``botocore.UNSIGNED`` is required (R3 mitigation): ``AssumeRoleWithWebIdentity`` is
+  - ``botocore.UNSIGNED`` is required: ``AssumeRoleWithWebIdentity`` is
     an unauthenticated STS call — the authentication IS the OIDC JWT. Without UNSIGNED,
     the default boto3 Session would raise ``NoCredentialsError`` before the request goes
     out over the wire.
   - The ``_oidc_token`` private attribute is accessed ONLY inside ``get_credentials()``
     and passed as ``WebIdentityToken=`` to the STS call. No ``__repr__`` override is
-    defined — the default object repr shows the memory address, not field values
-    (T-04-03-01 mitigation).
+    defined — the default object repr shows the memory address, not field values.
 """
 
 from __future__ import annotations
@@ -48,12 +46,12 @@ class OidcWebIdentityStrategy:
     Calls STS ``AssumeRoleWithWebIdentity`` with ``botocore.UNSIGNED`` — the call is
     authenticated by the OIDC JWT itself, not by pre-existing AWS credentials.
 
-    AUTH-03 mechanic:
+    Mechanic:
       1. Build an unauthenticated ``boto3.session.Session`` for the target region.
       2. Build a regional STS client with ``signature_version=UNSIGNED``.
       3. Call ``assume_role_with_web_identity(RoleArn, RoleSessionName, WebIdentityToken)``.
          No audience kwarg — the audience is encoded in the JWT's ``aud`` claim and
-         validated by STS against the IAM trust-policy condition key (CONTEXT D2).
+         validated by STS against the IAM trust-policy condition key.
       4. Map the STS ``Credentials`` block to a frozen ``AwsCredentials`` and return it.
 
     Args:

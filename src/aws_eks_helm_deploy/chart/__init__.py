@@ -1,9 +1,9 @@
 """chart subpackage — ChartSource Protocol + LocalChart / RepoChart / OciChart resolvers.
 
-Phase 4 factory: select_chart_source(settings) -> ChartSource routes by settings.chart prefix.
-  - oci://   -> OciChart (Phase 4 — Plan 04-07 shipped)
-  - repo://  -> RepoChart (Phase 4 — Plan 04-06 shipped)
-  - else     -> LocalChart (degenerate context-manager — Phase 3 + Plan 04-05-02 refactor)
+Factory: select_chart_source(settings) -> ChartSource routes by settings.chart prefix.
+  - oci://   -> OciChart
+  - repo://  -> RepoChart
+  - else     -> LocalChart (degenerate context-manager)
 """
 
 from __future__ import annotations
@@ -23,9 +23,9 @@ __all__: list[str] = ["ChartSource", "LocalChart", "ResolvedChart", "select_char
 def select_chart_source(settings: Settings) -> ChartSource:
     """Route settings.chart to the matching ChartSource implementation.
 
-    Decision tree (per CONTEXT D3):
-        if chart.startswith("oci://"):   return OciChart(...)  -- Plan 04-07
-        if chart.startswith("repo://"):  return RepoChart(...) -- Plan 04-06; requires REPO_URL
+    Decision tree:
+        if chart.startswith("oci://"):   return OciChart(...)
+        if chart.startswith("repo://"):  return RepoChart(...) -- requires REPO_URL
         else:                            return LocalChart(chart_spec=chart)
     """
     chart = settings.chart
@@ -52,7 +52,7 @@ def select_chart_source(settings: Settings) -> ChartSource:
 
 
 def _build_oci_chart(settings: Settings, chart: str) -> ChartSource:
-    """Construct OciChart — shipped in Plan 04-07."""
+    """Construct OciChart."""
     from aws_eks_helm_deploy.chart.oci import OciChart
 
     return OciChart(
@@ -72,7 +72,7 @@ def _build_repo_chart(
     repo_url: str,
     version: str | None,
 ) -> ChartSource:
-    """Construct RepoChart — shipped in Plan 04-06."""
+    """Construct RepoChart."""
     from aws_eks_helm_deploy.chart.repo import RepoChart
 
     return RepoChart(

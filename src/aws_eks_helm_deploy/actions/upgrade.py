@@ -1,20 +1,19 @@
 """UpgradeAction — orchestration root for helm upgrade --install.
 
-Requirements traceability:
-    CHART-01:  end-to-end: select_chart_source -> HelmClient.upgrade_install
-    CHART-05:  pipe.success emits exact format per CONTEXT D7
-    PIPE-01:   full chain (auth -> token -> kubeconfig -> chart -> helm) wired
-    PIPE-05:   safe_upgrade=s.safe_upgrade forwarded to HelmClient.upgrade_install (Phase 5 D5)
-    PIPE-06:   every failure maps to a typed PipeError; OSError wrapped as KubeconfigError
-    HISTORY-01: Settings.history_max field (closes #17)
-    HISTORY-02: settings.history_max flows through to HelmClient.upgrade_install(history_max=...)
-    META-01:   INJECT_BITBUCKET_METADATA opt-in; 5 BITBUCKET_* env vars; missing-var warn
-    META-02:   Settings.inject_bitbucket_metadata default None (05-01 type change) — None and
-               False both gate off bitbucket_args injection (existing line in run())
-    META-03:   _check_bitbucket_values_yaml emits WARN when values.yaml has bitbucket key AND
-               setting is None (D4)
+Behaviour:
+    - End-to-end: select_chart_source -> HelmClient.upgrade_install
+    - pipe.success emits a fixed-format success message
+    - Full chain (auth -> token -> kubeconfig -> chart -> helm) is wired here
+    - safe_upgrade=s.safe_upgrade is forwarded to HelmClient.upgrade_install
+    - Every failure maps to a typed PipeError; OSError wrapped as KubeconfigError
+    - settings.history_max flows through to HelmClient.upgrade_install(history_max=...)
+    - INJECT_BITBUCKET_METADATA opt-in; 5 BITBUCKET_* env vars; missing-var warn
+    - Settings.inject_bitbucket_metadata defaults to None; None and False both gate off
+      bitbucket_args injection
+    - _check_bitbucket_values_yaml emits WARN when values.yaml has bitbucket key AND
+      setting is None
 
-Architecture (CONTEXT D1):
+Architecture:
     - This module is < 50 LOC in UpgradeAction.run body.
     - No subprocess. No file I/O beyond kubeconfig context-manager use.
     - subprocess lives exclusively in helm/client.py.
@@ -22,7 +21,7 @@ Architecture (CONTEXT D1):
 BITBUCKET_* env vars are read directly (documented exception to the
 "no os.environ outside settings.py" rule). These are Bitbucket-platform-supplied
 variables, not consumer-supplied pipe.yml vars. Mirrors the same exception in
-auth/__init__.py::_derive_session_name. See CONTEXT D5 + RESEARCH Section G.
+auth/__init__.py::_derive_session_name.
 """
 
 from __future__ import annotations
@@ -60,7 +59,7 @@ __all__: list[str] = [
 
 logger = get_logger(__name__)
 
-# 5 BITBUCKET_* env vars -> helm key mappings. Order-stable per RESEARCH Section G.
+# 5 BITBUCKET_* env vars -> helm key mappings. Order-stable.
 BITBUCKET_META_VARS: Final[list[tuple[str, str]]] = [
     ("BITBUCKET_BUILD_NUMBER", "bitbucket.bitbucket_build_number"),
     ("BITBUCKET_REPO_SLUG", "bitbucket.bitbucket_repo_slug"),
@@ -74,7 +73,7 @@ def build_bitbucket_set_args(log: structlog.BoundLogger) -> list[str]:
     """DEPRECATED — use :func:`build_bitbucket_set_json_args` for the actual
     helm injection. This thin wrapper is kept for backward compatibility with
     any out-of-tree callers; in the pipe itself we route metadata through
-    ``--set-json`` (META-01 / Pitfall 4 fix — see the docstring on
+    ``--set-json`` (see the docstring on
     :func:`build_bitbucket_set_json_args`).
 
     Args:
@@ -86,7 +85,7 @@ def build_bitbucket_set_args(log: structlog.BoundLogger) -> list[str]:
     result: list[str] = []
     for env_var, helm_key in BITBUCKET_META_VARS:
         value = os.environ.get(env_var)
-        if not value:  # None or empty string (CONTEXT D5)
+        if not value:  # None or empty string
             log.warning("missing_metadata_key", key=env_var)
             continue
         result.append(f"{helm_key}={value}")
@@ -94,7 +93,7 @@ def build_bitbucket_set_args(log: structlog.BoundLogger) -> list[str]:
 
 
 def build_bitbucket_set_json_args(log: structlog.BoundLogger) -> list[str]:
-    """Build --set-json args for the BITBUCKET_* metadata (META-01 / Pitfall 4).
+    """Build --set-json args for the BITBUCKET_* metadata.
 
     Why --set-json instead of --set-string:
 
@@ -126,7 +125,7 @@ def build_bitbucket_set_json_args(log: structlog.BoundLogger) -> list[str]:
     result: list[str] = []
     for env_var, helm_key in BITBUCKET_META_VARS:
         value = os.environ.get(env_var)
-        if not value:  # None or empty string (CONTEXT D5)
+        if not value:  # None or empty string
             log.warning("missing_metadata_key", key=env_var)
             continue
         # json.dumps wraps in double quotes + JSON-escapes any internal
@@ -141,7 +140,7 @@ BITBUCKET_VALUES_REGEX: Final[re.Pattern[str]] = re.compile(
     r"^\s*bitbucket\s*:",
     re.MULTILINE,
 )
-"""META-03 detection (D4): top-level `bitbucket:` key in chart's values.yaml."""
+"""Detection of a top-level `bitbucket:` key in chart's values.yaml."""
 
 
 def _check_bitbucket_values_yaml(
@@ -151,7 +150,7 @@ def _check_bitbucket_values_yaml(
 ) -> None:
     """Emit a one-time WARN if values.yaml has `bitbucket:` and consumer has not opted in.
 
-    META-03 / CONTEXT D4: protects v1 chart consumers from silently losing the
+    Protects v1 chart consumers from silently losing the
     `bitbucket.*` injection when they upgrade to v2.0. The WARN message points the
     consumer at the explicit opt-in env var.
 
@@ -183,13 +182,13 @@ def _check_bitbucket_values_yaml(
 
 
 class UpgradeAction:
-    """Orchestrates the full helm upgrade --install chain (CONTEXT D1 layering).
+    """Orchestrates the full helm upgrade --install chain.
 
-    This class is the composition root for Phase 3: wires auth -> EKS -> kubeconfig
+    This class is the composition root: wires auth -> EKS -> kubeconfig
     -> chart resolution -> helm in a typed, testable sequence. All I/O is delegated
-    to typed primitives from Plans 03-01..03. No subprocess calls here.
+    to typed primitives. No subprocess calls here.
 
-    The kubeconfig_override kwarg is a test-only scaffold for Plan 03-05 integration
+    The kubeconfig_override kwarg is a test-only scaffold for integration
     tests (kind admin kubeconfig path bypasses EKS token and kubeconfig-write steps).
     Production code MUST NOT use this kwarg.
     """
@@ -226,7 +225,7 @@ class UpgradeAction:
         strategy = self._strategy if self._strategy is not None else select_strategy(s)
         creds = strategy.get_credentials()
 
-        # Step 3: boto3 session (Plan 02-04 pattern)
+        # Step 3: boto3 session
         session = boto3.session.Session(region_name=s.aws_region, **creds.to_boto3_kwargs())  # type: ignore[arg-type]
 
         # Steps 4+5: EKS cluster metadata + bearer token (SKIPPED when kubeconfig_override set)
@@ -237,7 +236,7 @@ class UpgradeAction:
         # Step 6: chart source factory (routes by prefix: oci://, repo://, else local)
         chart_source = select_chart_source(s)
 
-        # Step 7: Bitbucket metadata args (opt-in per CONTEXT D5 / META-01).
+        # Step 7: Bitbucket metadata args (opt-in).
         # Route through --set-json (set_json_args) instead of --set-string
         # because BITBUCKET_STEP_TRIGGERER_UUID has literal curly braces that
         # helm's set parser would otherwise interpret as YAML flow-set.
@@ -252,7 +251,7 @@ class UpgradeAction:
         # Step 8: chart resolve + kubeconfig write + helm upgrade
         start = time.monotonic()
         with chart_source.resolve() as resolved:
-            # META-03 / D4: nudge consumer to set INJECT_BITBUCKET_METADATA explicitly if the
+            # Nudge consumer to set INJECT_BITBUCKET_METADATA explicitly if the
             # chart declares a top-level `bitbucket:` key but no explicit setting is in place.
             _check_bitbucket_values_yaml(resolved.source_path, s.inject_bitbucket_metadata, logger)
             if self._kubeconfig_override is not None:
@@ -293,7 +292,7 @@ class UpgradeAction:
                 cluster_name = cluster.name
             duration_ms = int((time.monotonic() - start) * 1000)
 
-            # Step 9: success message + structlog (CHART-05 + D7 + OBS-01)
+            # Step 9: success message + structlog
             message = (
                 f"Deployed chart {resolved.name} ({resolved.version})"
                 f" to release {s.release_name}"

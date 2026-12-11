@@ -1,9 +1,8 @@
 """Static-keys strategy — wraps env-supplied keys into an AwsCredentials. No AWS calls.
 
-Requirements traceability:
-  - AUTH-01: StaticKeysStrategy is a concrete implementation of the AuthStrategy Protocol.
-    It accepts explicitly-provided AWS key material and returns a plain AwsCredentials
-    value object without making any AWS API calls.
+StaticKeysStrategy is a concrete implementation of the AuthStrategy Protocol. It accepts
+explicitly-provided AWS key material and returns a plain AwsCredentials value object
+without making any AWS API calls.
 
 Design note:
     This class is intentionally trivial. All presence/format validation of the

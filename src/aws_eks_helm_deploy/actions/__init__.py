@@ -1,3 +1,3 @@
-"""actions subpackage — UpgradeAction (Phase 3), DiffAction + RollbackAction (Phase 5)."""
+"""actions subpackage — UpgradeAction, DiffAction, RollbackAction."""
 
 from __future__ import annotations

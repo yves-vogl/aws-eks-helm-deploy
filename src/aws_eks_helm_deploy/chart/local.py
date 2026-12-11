@@ -1,15 +1,12 @@
 """Local-path chart resolver for aws-eks-helm-deploy.
 
-Requirements traceability:
-  - CHART-01: validates a local-path Helm chart directory and produces a
-    ResolvedChart value object consumed by HelmClient.upgrade_install().
-  - CHART-05: ResolvedChart.name + .version surface in the success message
-    emitted by actions/upgrade.py.
+Validates a local-path Helm chart directory and produces a ResolvedChart value object
+consumed by HelmClient.upgrade_install(). ResolvedChart.name + .version surface in the
+success message emitted by actions/upgrade.py.
 
-Phase 4 refactor: resolve_local_chart() was removed; LocalChart class with
-.resolve() context-manager replaces it (CONTEXT D3 + RESEARCH §7.5).
+The LocalChart class exposes a .resolve() context manager.
 
-Security note (T-03-03-01):
+Security note:
   - yaml.safe_load is used exclusively. NEVER yaml.load — it executes
     arbitrary Python via YAML constructor tags (e.g. !!python/object/apply).
 """
@@ -109,12 +106,12 @@ class LocalChart:
         # 1. Source prefix rejection — select_chart_source() routes by prefix
         if self._chart_spec.startswith("repo://"):
             raise ChartResolutionError(
-                "repo:// chart sources are handled by RepoChart (CHART-02) — "
+                "repo:// chart sources are handled by RepoChart; "
                 "select_chart_source() routes by prefix"
             )
         if self._chart_spec.startswith("oci://"):
             raise ChartResolutionError(
-                "oci:// chart sources are handled by OciChart (CHART-03) — "
+                "oci:// chart sources are handled by OciChart; "
                 "select_chart_source() routes by prefix"
             )
 

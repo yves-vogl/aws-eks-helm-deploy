@@ -1,22 +1,20 @@
-"""Pure-Python redactor for helm output streams (SEC-06).
+"""Pure-Python redactor for helm output streams.
 
-REQ traceability:
-    SEC-06     — replaces ``data:`` and ``stringData:`` blocks of every
-                 ``kind: Secret`` YAML document with the literal sentinel
-                 string ``<redacted>`` before the text is returned to any
-                 caller (logs, PR comments, stdout).
+Replaces ``data:`` and ``stringData:`` blocks of every ``kind: Secret`` YAML document
+with the literal sentinel string ``<redacted>`` before the text is returned to any
+caller (logs, PR comments, stdout).
 
-Architecture (CONTEXT D1):
+Architecture:
     This module is pure Python (yaml + re only). NO subprocess is imported.
-    The D6 invariant of exactly 2 subprocess-importing files (helm/client.py
+    The invariant of exactly 2 subprocess-importing files (helm/client.py
     and chart/oci.py) is preserved — this module adds no third import.
 
     This redactor is content-filter-only: it handles the raw text payload
     that flows into PR comments and stdout. structlog's ``bind_safe_context``
-    (Phase 2 convention) handles structured-kwargs redaction at the logger
+    handles structured-kwargs redaction at the logger
     boundary. Both layers remain independent — defense in depth.
 
-YAMLError passthrough contract (CONTEXT D1):
+YAMLError passthrough contract:
     If ``yaml.safe_load_all()`` raises ``yaml.YAMLError`` (e.g., helm wrote a
     non-YAML progress message to stderr), the input string is returned
     unchanged. The redactor is a content filter, not a parser of last resort.
@@ -59,10 +57,10 @@ def redact_helm_output(text: str) -> str:
         as YAML.
     """
     try:
-        # T-05-03 mitigation: SafeLoader rejects alias-expansion / billion-laughs attacks.
+        # SafeLoader rejects alias-expansion / billion-laughs attacks.
         docs: list[Any] = list(yaml.safe_load_all(text))
     except yaml.YAMLError:
-        # CONTEXT D1: passthrough for non-YAML helm output (e.g., progress messages on stderr).
+        # Passthrough for non-YAML helm output (e.g., progress messages on stderr).
         return text
 
     redacted = False
