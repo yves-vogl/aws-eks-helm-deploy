@@ -1180,7 +1180,7 @@
 <p>The v3 image is signed and the SBOM attestations are published with cosign 3.1.1 in the release pipeline. If you run <code>cosign verify</code> against v3.0.0 images, <strong>use cosign 3.x on your end</strong> for forward-compat — older cosign 2.x clients can still verify v3-signed images (the underlying Sigstore bundle format is compatible), but Sigstore's own recommendation is to track the major version.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Same command shape, whether you run cosign 2.x or 3.x</span>
 cosign<span class="w"> </span>verify<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">&#39;^https://github.com/yves-vogl/aws-eks-helm-deploy/&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">'^https://github.com/yves-vogl/aws-eks-helm-deploy/'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>ghcr.io/yves-vogl/aws-eks-helm-deploy:3
 </code></pre></div>
@@ -1217,13 +1217,13 @@ cosign<span class="w"> </span>verify<span class="w"> </span><span class="se">\</
 <h3 id="cosign-verification">Cosign verification<a class="headerlink" href="#cosign-verification" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># Latest v3 image</span>
 cosign<span class="w"> </span>verify<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">&#39;^https://github.com/yves-vogl/aws-eks-helm-deploy/&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">'^https://github.com/yves-vogl/aws-eks-helm-deploy/'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>ghcr.io/yves-vogl/aws-eks-helm-deploy:3
 
 <span class="c1"># Retrieve the SPDX SBOM</span>
 cosign<span class="w"> </span>verify-attestation<span class="w"> </span>--type<span class="w"> </span>spdxjson<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">&#39;^https://github.com/yves-vogl/aws-eks-helm-deploy/&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">'^https://github.com/yves-vogl/aws-eks-helm-deploy/'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>ghcr.io/yves-vogl/aws-eks-helm-deploy:3
 

@@ -1136,27 +1136,27 @@ bottom — same role concept, no keys to rotate, fewer secrets to store in Bitbu
 <p>This is a one-shot per AWS account. Skip if a Bitbucket OIDC provider already exists in the
 target account (check <code>aws iam list-open-id-connect-providers</code>).</p>
 <h3 id="option-a-terraform-recommended">Option A — Terraform (recommended)<a class="headerlink" href="#option-a-terraform-recommended" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><span class="kr">data</span><span class="w"> </span><span class="nc">&quot;tls_certificate&quot;</span><span class="w"> </span><span class="nv">&quot;bitbucket_oidc&quot;</span><span class="w"> </span><span class="p">{</span>
-<span class="w">  </span><span class="na">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;https://api.bitbucket.org/2.0/workspaces/${var.bitbucket_workspace_slug}/pipelines-config/identity/oidc/.well-known/openid-configuration&quot;</span>
+<div class="highlight"><pre><span></span><code><span class="kr">data</span><span class="w"> </span><span class="nc">"tls_certificate"</span><span class="w"> </span><span class="nv">"bitbucket_oidc"</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="na">url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://api.bitbucket.org/2.0/workspaces/${var.bitbucket_workspace_slug}/pipelines-config/identity/oidc/.well-known/openid-configuration"</span>
 <span class="p">}</span>
 
-<span class="kr">resource</span><span class="w"> </span><span class="nc">&quot;aws_iam_openid_connect_provider&quot;</span><span class="w"> </span><span class="nv">&quot;bitbucket&quot;</span><span class="w"> </span><span class="p">{</span>
-<span class="w">  </span><span class="na">url</span><span class="w">             </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;https://api.bitbucket.org/2.0/workspaces/${var.bitbucket_workspace_slug}/pipelines-config/identity/oidc&quot;</span>
+<span class="kr">resource</span><span class="w"> </span><span class="nc">"aws_iam_openid_connect_provider"</span><span class="w"> </span><span class="nv">"bitbucket"</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="na">url</span><span class="w">             </span><span class="o">=</span><span class="w"> </span><span class="s2">"https://api.bitbucket.org/2.0/workspaces/${var.bitbucket_workspace_slug}/pipelines-config/identity/oidc"</span>
 <span class="w">  </span><span class="na">client_id_list</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="nv">var.bitbucket_oidc_audience</span><span class="p">]</span><span class="c1">   # ari:cloud:bitbucket::workspace/&lt;UUID&gt;</span>
 <span class="w">  </span><span class="na">thumbprint_list</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="nv">data.tls_certificate.bitbucket_oidc.certificates[0].sha1_fingerprint</span><span class="p">]</span>
 <span class="p">}</span>
 </code></pre></div>
 <h3 id="option-b-aws-iam-create-open-id-connect-provider">Option B — <code>aws iam create-open-id-connect-provider</code><a class="headerlink" href="#option-b-aws-iam-create-open-id-connect-provider" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><span class="nv">WORKSPACE</span><span class="o">=</span><span class="s2">&quot;mycompany&quot;</span>
-<span class="nv">OIDC_AUDIENCE</span><span class="o">=</span><span class="s2">&quot;ari:cloud:bitbucket::workspace/&lt;WORKSPACE_UUID&gt;&quot;</span>
+<div class="highlight"><pre><span></span><code><span class="nv">WORKSPACE</span><span class="o">=</span><span class="s2">"mycompany"</span>
+<span class="nv">OIDC_AUDIENCE</span><span class="o">=</span><span class="s2">"ari:cloud:bitbucket::workspace/&lt;WORKSPACE_UUID&gt;"</span>
 <span class="nv">THUMBPRINT</span><span class="o">=</span><span class="k">$(</span><span class="nb">echo</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>openssl<span class="w"> </span>s_client<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-servername<span class="w"> </span>api.bitbucket.org<span class="w"> </span>-connect<span class="w"> </span>api.bitbucket.org:443<span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="p">|</span><span class="w"> </span>openssl<span class="w"> </span>x509<span class="w"> </span>-fingerprint<span class="w"> </span>-noout<span class="w"> </span>-sha1<span class="w"> </span><span class="p">|</span><span class="w"> </span>sed<span class="w"> </span><span class="s1">&#39;s/://g&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>cut<span class="w"> </span>-d<span class="o">=</span><span class="w"> </span>-f2<span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span><span class="s1">&#39;A-Z&#39;</span><span class="w"> </span><span class="s1">&#39;a-z&#39;</span><span class="k">)</span>
+<span class="w">  </span><span class="p">|</span><span class="w"> </span>openssl<span class="w"> </span>x509<span class="w"> </span>-fingerprint<span class="w"> </span>-noout<span class="w"> </span>-sha1<span class="w"> </span><span class="p">|</span><span class="w"> </span>sed<span class="w"> </span><span class="s1">'s/://g'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>cut<span class="w"> </span>-d<span class="o">=</span><span class="w"> </span>-f2<span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span><span class="s1">'A-Z'</span><span class="w"> </span><span class="s1">'a-z'</span><span class="k">)</span>
 
 aws<span class="w"> </span>iam<span class="w"> </span>create-open-id-connect-provider<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--url<span class="w"> </span><span class="s2">&quot;https://api.bitbucket.org/2.0/workspaces/</span><span class="si">${</span><span class="nv">WORKSPACE</span><span class="si">}</span><span class="s2">/pipelines-config/identity/oidc&quot;</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--client-id-list<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">OIDC_AUDIENCE</span><span class="si">}</span><span class="s2">&quot;</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--thumbprint-list<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">THUMBPRINT</span><span class="si">}</span><span class="s2">&quot;</span>
+<span class="w">  </span>--url<span class="w"> </span><span class="s2">"https://api.bitbucket.org/2.0/workspaces/</span><span class="si">${</span><span class="nv">WORKSPACE</span><span class="si">}</span><span class="s2">/pipelines-config/identity/oidc"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--client-id-list<span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">OIDC_AUDIENCE</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--thumbprint-list<span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">THUMBPRINT</span><span class="si">}</span><span class="s2">"</span>
 </code></pre></div>
 <h2 id="step-2-iam-role-trust-policy">Step 2 — IAM role trust policy<a class="headerlink" href="#step-2-iam-role-trust-policy" title="Permanent link">&para;</a></h2>
 <ol>
@@ -1174,42 +1174,42 @@ aws<span class="w"> </span>iam<span class="w"> </span>create-open-id-connect-pro
    <code>aws_iam_role.assume_role_policy</code> JSON value.</li>
 </ol>
 <div class="highlight"><pre><span></span><code>{
-  &quot;Version&quot;: &quot;2012-10-17&quot;,
-  &quot;Statement&quot;: [{
-    &quot;Effect&quot;: &quot;Allow&quot;,
-    &quot;Principal&quot;: {
-      &quot;Federated&quot;: &quot;arn:aws:iam::&lt;ACCOUNT_ID&gt;:oidc-provider/api.bitbucket.org/2.0/workspaces/&lt;WORKSPACE&gt;/pipelines-config/identity/oidc&quot;
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {
+      "Federated": "arn:aws:iam::&lt;ACCOUNT_ID&gt;:oidc-provider/api.bitbucket.org/2.0/workspaces/&lt;WORKSPACE&gt;/pipelines-config/identity/oidc"
     },
-    &quot;Action&quot;: &quot;sts:AssumeRoleWithWebIdentity&quot;,
-    &quot;Condition&quot;: {
-      &quot;StringEquals&quot;: {
-        &quot;api.bitbucket.org/2.0/workspaces/&lt;WORKSPACE&gt;/pipelines-config/identity/oidc:aud&quot;: &quot;&lt;OIDC_AUDIENCE&gt;&quot;
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {
+      "StringEquals": {
+        "api.bitbucket.org/2.0/workspaces/&lt;WORKSPACE&gt;/pipelines-config/identity/oidc:aud": "&lt;OIDC_AUDIENCE&gt;"
       },
-      &quot;StringLike&quot;: {
-        &quot;api.bitbucket.org/2.0/workspaces/&lt;WORKSPACE&gt;/pipelines-config/identity/oidc:sub&quot;: &quot;{&lt;BITBUCKET_WORKSPACE_UUID&gt;}:{&lt;BITBUCKET_REPO_UUID&gt;}:*&quot;
+      "StringLike": {
+        "api.bitbucket.org/2.0/workspaces/&lt;WORKSPACE&gt;/pipelines-config/identity/oidc:sub": "{&lt;BITBUCKET_WORKSPACE_UUID&gt;}:{&lt;BITBUCKET_REPO_UUID&gt;}:*"
       }
     }
   }]
 }
 </code></pre></div>
 <h3 id="terraform-companion">Terraform companion<a class="headerlink" href="#terraform-companion" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><span class="kr">resource</span><span class="w"> </span><span class="nc">&quot;aws_iam_role&quot;</span><span class="w"> </span><span class="nv">&quot;deploy&quot;</span><span class="w"> </span><span class="p">{</span>
-<span class="w">  </span><span class="na">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;bitbucket-pipelines-eks-deploy&quot;</span>
+<div class="highlight"><pre><span></span><code><span class="kr">resource</span><span class="w"> </span><span class="nc">"aws_iam_role"</span><span class="w"> </span><span class="nv">"deploy"</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="na">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"bitbucket-pipelines-eks-deploy"</span>
 
 <span class="w">  </span><span class="na">assume_role_policy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">jsonencode</span><span class="p">({</span>
-<span class="w">    </span><span class="na">Version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;2012-10-17&quot;</span>
+<span class="w">    </span><span class="na">Version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"2012-10-17"</span>
 <span class="w">    </span><span class="na">Statement</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[{</span>
-<span class="w">      </span><span class="na">Effect</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;Allow&quot;</span>
+<span class="w">      </span><span class="na">Effect</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"Allow"</span>
 <span class="w">      </span><span class="nb">Principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="na">Federated</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">aws_iam_openid_connect_provider.bitbucket.arn</span>
 <span class="w">      </span><span class="p">}</span>
-<span class="w">      </span><span class="na">Action</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;sts:AssumeRoleWithWebIdentity&quot;</span>
+<span class="w">      </span><span class="na">Action</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"sts:AssumeRoleWithWebIdentity"</span>
 <span class="w">      </span><span class="nb">Condition</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="nb">StringEquals</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
-<span class="w">          </span><span class="s2">&quot;api.bitbucket.org/2.0/workspaces/${var.bitbucket_workspace_slug}/pipelines-config/identity/oidc:aud&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">var.bitbucket_oidc_audience</span>
+<span class="w">          </span><span class="s2">"api.bitbucket.org/2.0/workspaces/${var.bitbucket_workspace_slug}/pipelines-config/identity/oidc:aud"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nv">var.bitbucket_oidc_audience</span>
 <span class="w">        </span><span class="p">}</span>
 <span class="w">        </span><span class="nb">StringLike</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span>
-<span class="w">          </span><span class="s2">&quot;api.bitbucket.org/2.0/workspaces/${var.bitbucket_workspace_slug}/pipelines-config/identity/oidc:sub&quot;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;{${var.bitbucket_workspace_uuid}}:{${var.bitbucket_repo_uuid}}:*&quot;</span>
+<span class="w">          </span><span class="s2">"api.bitbucket.org/2.0/workspaces/${var.bitbucket_workspace_slug}/pipelines-config/identity/oidc:sub"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"{${var.bitbucket_workspace_uuid}}:{${var.bitbucket_repo_uuid}}:*"</span>
 <span class="w">        </span><span class="p">}</span>
 <span class="w">      </span><span class="p">}</span>
 <span class="w">    </span><span class="p">}]</span>
@@ -1245,7 +1245,7 @@ exact step UUID and switch the condition back to <code>StringEquals</code>.</p>
 <span class="w">          </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./charts/my-app</span>
 <span class="w">          </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">my-app</span>
 <span class="w">          </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">production</span>
-<span class="w">          </span><span class="nt">WAIT</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;true&quot;</span>
+<span class="w">          </span><span class="nt">WAIT</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span>
 <span class="w">          </span><span class="nt">TIMEOUT</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10m</span>
 </code></pre></div>
 <p>The <code>oidc: true</code> step setting is what tells Bitbucket to mint the OIDC token. Store

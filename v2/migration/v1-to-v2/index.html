@@ -1635,8 +1635,8 @@ Bitbucket-specific values that your chart may not even declare — a bug reporte
 chart's <code>values.yaml</code> contains a top-level <code>bitbucket:</code> key, the pipe emits a one-time
 warning before the upgrade:</p>
 <div class="highlight"><pre><span></span><code>WARN  meta.bitbucket_values_detected_without_opt_in  chart=&lt;chart&gt;
-      hint=&quot;Set INJECT_BITBUCKET_METADATA=true (v1 behaviour) or INJECT_BITBUCKET_METADATA=false
-      (silence this warning and skip injection)&quot;
+      hint="Set INJECT_BITBUCKET_METADATA=true (v1 behaviour) or INJECT_BITBUCKET_METADATA=false
+      (silence this warning and skip injection)"
 </code></pre></div>
 <p>The warning fires on every pipe run until you set the env var explicitly. It is not an error
 — the upgrade continues with no <code>bitbucket.*</code> values injected.</p>
@@ -1652,30 +1652,30 @@ warning before the upgrade:</p>
 <span class="nt">script</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://yvogl/aws-eks-helm-deploy:1.3.0</span>
 <span class="w">    </span><span class="nt">variables</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-cluster&quot;</span>
-<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-app&quot;</span>
-<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;charts/my-app&quot;</span>
-<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;production&quot;</span>
+<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-cluster"</span>
+<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-app"</span>
+<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">"charts/my-app"</span>
+<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">"production"</span>
 <span class="w">      </span><span class="c1"># No INJECT_BITBUCKET_METADATA needed — v1 always injects</span>
 </code></pre></div>
 <p>After <code>helm get values my-app -n production</code> in v1.x you would see:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">bitbucket</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">bitbucket_build_number</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;42&quot;</span>
-<span class="w">  </span><span class="nt">bitbucket_commit</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;abc123&quot;</span>
-<span class="w">  </span><span class="nt">bitbucket_repo_slug</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-app&quot;</span>
-<span class="w">  </span><span class="nt">bitbucket_step_triggerer_uuid</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;{uuid}&quot;</span>
-<span class="w">  </span><span class="nt">bitbucket_tag</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;&quot;</span>
+<span class="w">  </span><span class="nt">bitbucket_build_number</span><span class="p">:</span><span class="w"> </span><span class="s">"42"</span>
+<span class="w">  </span><span class="nt">bitbucket_commit</span><span class="p">:</span><span class="w"> </span><span class="s">"abc123"</span>
+<span class="w">  </span><span class="nt">bitbucket_repo_slug</span><span class="p">:</span><span class="w"> </span><span class="s">"my-app"</span>
+<span class="w">  </span><span class="nt">bitbucket_step_triggerer_uuid</span><span class="p">:</span><span class="w"> </span><span class="s">"{uuid}"</span>
+<span class="w">  </span><span class="nt">bitbucket_tag</span><span class="p">:</span><span class="w"> </span><span class="s">""</span>
 </code></pre></div>
 <p><strong>v2.0 pipeline (explicit opt-in):</strong></p>
 <div class="highlight"><pre><span></span><code><span class="c1"># bitbucket-pipelines.yml (v2.0)</span>
 <span class="nt">script</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2</span>
 <span class="w">    </span><span class="nt">variables</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-cluster&quot;</span>
-<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-app&quot;</span>
-<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;charts/my-app&quot;</span>
-<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;production&quot;</span>
-<span class="w">      </span><span class="nt">INJECT_BITBUCKET_METADATA</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;true&quot;</span><span class="w">   </span><span class="c1"># explicit opt-in — same output as v1</span>
+<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-cluster"</span>
+<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-app"</span>
+<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">"charts/my-app"</span>
+<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">"production"</span>
+<span class="w">      </span><span class="nt">INJECT_BITBUCKET_METADATA</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span><span class="w">   </span><span class="c1"># explicit opt-in — same output as v1</span>
 </code></pre></div>
 <p>Omitting <code>INJECT_BITBUCKET_METADATA</code> in v2 produces NO <code>bitbucket.*</code> keys in
 <code>helm get values</code> output. The META-03 detection WARN fires if your chart declares
@@ -1691,8 +1691,8 @@ warning before the upgrade:</p>
 space-separated within a single string:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># v1.x — space-separated</span>
 <span class="nt">variables</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;image.tag=v1.2.3</span><span class="nv"> </span><span class="s">replicaCount=3&quot;</span>
-<span class="w">  </span><span class="nt">VALUES</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;values-production.yaml</span><span class="nv"> </span><span class="s">values-secrets.yaml&quot;</span>
+<span class="w">  </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=v1.2.3</span><span class="nv"> </span><span class="s">replicaCount=3"</span>
+<span class="w">  </span><span class="nt">VALUES</span><span class="p">:</span><span class="w"> </span><span class="s">"values-production.yaml</span><span class="nv"> </span><span class="s">values-secrets.yaml"</span>
 </code></pre></div>
 <h3 id="v20-comma-separated-list-json-array-fallback">v2.0: comma-separated list (JSON-array fallback)<a class="headerlink" href="#v20-comma-separated-list-json-array-fallback" title="Permanent link">&para;</a></h3>
 <p>v2 uses <code>_CommaListEnvSource</code> (a pydantic-settings extension in <code>settings.py</code>) that accepts:</p>
@@ -1703,28 +1703,28 @@ space-separated within a single string:</p>
 </ol>
 <div class="highlight"><pre><span></span><code><span class="c1"># v2.0 — comma-separated (recommended)</span>
 <span class="nt">variables</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;image.tag=v1.2.3,replicaCount=3&quot;</span>
-<span class="w">  </span><span class="nt">VALUES</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;values-production.yaml,values-secrets.yaml&quot;</span>
+<span class="w">  </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=v1.2.3,replicaCount=3"</span>
+<span class="w">  </span><span class="nt">VALUES</span><span class="p">:</span><span class="w"> </span><span class="s">"values-production.yaml,values-secrets.yaml"</span>
 </code></pre></div>
 <div class="highlight"><pre><span></span><code><span class="c1"># v2.0 — JSON-array form (interoperable with CI tooling that builds arrays)</span>
 <span class="nt">variables</span><span class="p">:</span>
-<span class="w">  </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">&#39;[&quot;image.tag=v1.2.3&quot;,&quot;replicaCount=3&quot;]&#39;</span>
+<span class="w">  </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">'["image.tag=v1.2.3","replicaCount=3"]'</span>
 </code></pre></div>
 <h3 id="startup-warn-when-v1-syntax-is-detected">Startup WARN when v1 syntax is detected<a class="headerlink" href="#startup-warn-when-v1-syntax-is-detected" title="Permanent link">&para;</a></h3>
 <p>The v2.0 pipe scans <code>os.environ</code> at startup for <code>SET</code> and <code>VALUES</code> containing spaces in a
 way that suggests v1 space-separated usage. If a v1-style value is detected, the pipe emits:</p>
-<div class="highlight"><pre><span></span><code>WARN  mig.v1_env_var_detected  name=&quot;SET&quot;
-      hint=&quot;Rewrite SET to comma-separated format: SET=key1=val1,key2=val2&quot;
+<div class="highlight"><pre><span></span><code>WARN  mig.v1_env_var_detected  name="SET"
+      hint="Rewrite SET to comma-separated format: SET=key1=val1,key2=val2"
 </code></pre></div>
 <p>The WARN is informational, not an error. The pipe continues with the v2 comma-separated
 parser. Split values on spaces in v1 format will NOT be automatically split in v2 — you
 must rewrite <code>SET</code> and <code>VALUES</code> to comma-separated form.</p>
 <p><strong>Before / after migration:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Before (v1.x):</span>
-<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;image.tag=v1.2.3</span><span class="nv"> </span><span class="s">replicaCount=3</span><span class="nv"> </span><span class="s">ingress.enabled=true&quot;</span>
+<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=v1.2.3</span><span class="nv"> </span><span class="s">replicaCount=3</span><span class="nv"> </span><span class="s">ingress.enabled=true"</span>
 
 <span class="c1"># After (v2.0):</span>
-<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;image.tag=v1.2.3,replicaCount=3,ingress.enabled=true&quot;</span>
+<span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=v1.2.3,replicaCount=3,ingress.enabled=true"</span>
 </code></pre></div>
 <hr />
 <h2 id="actiondiff-preview-changes-pipe-0203">ACTION=diff — preview changes (PIPE-02/03)<a class="headerlink" href="#actiondiff-preview-changes-pipe-0203" title="Permanent link">&para;</a></h2>
@@ -1738,12 +1738,12 @@ bytes never reach your pipeline logs or PR comments.</p>
 <span class="nt">script</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2</span>
 <span class="w">    </span><span class="nt">variables</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">ACTION</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;diff&quot;</span>
-<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-cluster&quot;</span>
-<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-app&quot;</span>
-<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;charts/my-app&quot;</span>
-<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;production&quot;</span>
-<span class="w">      </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;image.tag=$BITBUCKET_COMMIT&quot;</span>
+<span class="w">      </span><span class="nt">ACTION</span><span class="p">:</span><span class="w"> </span><span class="s">"diff"</span>
+<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-cluster"</span>
+<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-app"</span>
+<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">"charts/my-app"</span>
+<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">"production"</span>
+<span class="w">      </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=$BITBUCKET_COMMIT"</span>
 </code></pre></div>
 <p>Exit code <code>0</code> means diff ran successfully (even if there are no changes). Non-zero means
 helm or diff encountered an error (chart resolution failure, cluster connectivity issue).</p>
@@ -1760,14 +1760,14 @@ the latest diff.</p>
 <span class="nt">script</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2</span>
 <span class="w">    </span><span class="nt">variables</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">ACTION</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;diff&quot;</span>
-<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-cluster&quot;</span>
-<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-app&quot;</span>
-<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;charts/my-app&quot;</span>
-<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;production&quot;</span>
-<span class="w">      </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;image.tag=$BITBUCKET_COMMIT&quot;</span>
-<span class="w">      </span><span class="nt">POST_DIFF_AS_COMMENT</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;true&quot;</span>
-<span class="w">      </span><span class="nt">BITBUCKET_TOKEN</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;&lt;your-bitbucket-api-token&gt;&quot;</span><span class="w">   </span><span class="c1"># store in Bitbucket repository variables</span>
+<span class="w">      </span><span class="nt">ACTION</span><span class="p">:</span><span class="w"> </span><span class="s">"diff"</span>
+<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-cluster"</span>
+<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-app"</span>
+<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">"charts/my-app"</span>
+<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">"production"</span>
+<span class="w">      </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=$BITBUCKET_COMMIT"</span>
+<span class="w">      </span><span class="nt">POST_DIFF_AS_COMMENT</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span>
+<span class="w">      </span><span class="nt">BITBUCKET_TOKEN</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;your-bitbucket-api-token&gt;"</span><span class="w">   </span><span class="c1"># store in Bitbucket repository variables</span>
 </code></pre></div>
 <p>Store <code>BITBUCKET_TOKEN</code> as a <strong>secured repository variable</strong> in Bitbucket (Repository
 settings → Repository variables → mark as Secured). The pipe never logs the literal token
@@ -1796,13 +1796,13 @@ that passed Kubernetes readiness checks leaves a <code>pipe:safe-upgrade</code> 
 <span class="nt">script</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2</span>
 <span class="w">    </span><span class="nt">variables</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">ACTION</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;upgrade&quot;</span>
-<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-cluster&quot;</span>
-<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-app&quot;</span>
-<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;charts/my-app&quot;</span>
-<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;production&quot;</span>
-<span class="w">      </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;image.tag=$BITBUCKET_COMMIT&quot;</span>
-<span class="w">      </span><span class="nt">SAFE_UPGRADE</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;true&quot;</span>
+<span class="w">      </span><span class="nt">ACTION</span><span class="p">:</span><span class="w"> </span><span class="s">"upgrade"</span>
+<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-cluster"</span>
+<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-app"</span>
+<span class="w">      </span><span class="nt">CHART</span><span class="p">:</span><span class="w"> </span><span class="s">"charts/my-app"</span>
+<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">"production"</span>
+<span class="w">      </span><span class="nt">SET</span><span class="p">:</span><span class="w"> </span><span class="s">"image.tag=$BITBUCKET_COMMIT"</span>
+<span class="w">      </span><span class="nt">SAFE_UPGRADE</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span>
 </code></pre></div>
 <p>Note: when <code>SAFE_UPGRADE=true</code>, the pipe owns the helm release <code>--description</code> field. You
 cannot combine <code>SAFE_UPGRADE=true</code> with a custom <code>--description</code> in v2.0. Append-semantics
@@ -1814,7 +1814,7 @@ for the target revision and checks whether the description contains the substrin
 <code>pipe:safe-upgrade</code>.</p>
 <p>If the substring is absent, the pipe <strong>refuses the rollback</strong> with exit code 4 and a clear
 error message:</p>
-<div class="highlight"><pre><span></span><code>ERROR  ChartResolutionError: Refusing rollback to revision 3 of release &#39;my-release&#39; —
+<div class="highlight"><pre><span></span><code>ERROR  ChartResolutionError: Refusing rollback to revision 3 of release 'my-release' —
        that revision was NOT deployed with SAFE_UPGRADE=true
        (no --wait/--rollback-on-failure guarantee).
        Re-deploy with SAFE_UPGRADE=true first, then retry rollback.
@@ -1825,11 +1825,11 @@ upgrade step, then run the rollback step again pointing at the new revision numb
 <span class="nt">script</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">pipe</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2</span>
 <span class="w">    </span><span class="nt">variables</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">ACTION</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;rollback&quot;</span>
-<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-cluster&quot;</span>
-<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;my-app&quot;</span>
-<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;production&quot;</span>
-<span class="w">      </span><span class="nt">REVISION</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;5&quot;</span><span class="w">   </span><span class="c1"># must have been deployed with SAFE_UPGRADE=true</span>
+<span class="w">      </span><span class="nt">ACTION</span><span class="p">:</span><span class="w"> </span><span class="s">"rollback"</span>
+<span class="w">      </span><span class="nt">CLUSTER_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-cluster"</span>
+<span class="w">      </span><span class="nt">RELEASE_NAME</span><span class="p">:</span><span class="w"> </span><span class="s">"my-app"</span>
+<span class="w">      </span><span class="nt">NAMESPACE</span><span class="p">:</span><span class="w"> </span><span class="s">"production"</span>
+<span class="w">      </span><span class="nt">REVISION</span><span class="p">:</span><span class="w"> </span><span class="s">"5"</span><span class="w">   </span><span class="c1"># must have been deployed with SAFE_UPGRADE=true</span>
 </code></pre></div>
 <p>The rollback step itself does NOT need <code>SAFE_UPGRADE=true</code> — the safety check is on the
 <strong>target revision's history</strong>, not on the current pipeline step. A rollback to a
@@ -1965,13 +1965,13 @@ safe-upgraded revision is permitted from any pipeline step.</p>
 <p>Every v2.x release image is signed with Cosign keyless and carries SBOM attestations:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># Verify the image signature</span>
 cosign<span class="w"> </span>verify<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">&#39;^https://github.com/yves-vogl/aws-eks-helm-deploy/&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">'^https://github.com/yves-vogl/aws-eks-helm-deploy/'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>ghcr.io/yves-vogl/aws-eks-helm-deploy:2
 
 <span class="c1"># Retrieve the SPDX SBOM</span>
 cosign<span class="w"> </span>verify-attestation<span class="w"> </span>--type<span class="w"> </span>spdxjson<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">&#39;^https://github.com/yves-vogl/aws-eks-helm-deploy/&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--certificate-identity-regexp<span class="w"> </span><span class="s1">'^https://github.com/yves-vogl/aws-eks-helm-deploy/'</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--certificate-oidc-issuer<span class="w"> </span>https://token.actions.githubusercontent.com<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>ghcr.io/yves-vogl/aws-eks-helm-deploy:2
 
