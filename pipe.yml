@@ -2,40 +2,81 @@ name: AWS EKS Helm Deploy
 image: ghcr.io/yves-vogl/aws-eks-helm-deploy:3.0.0
 category: Deployment
 description: Deploy Helm charts to AWS EKS
-repository: https://bitbucket.org/yvogl/aws-eks-helm-deploy
+repository: https://github.com/yves-vogl/aws-eks-helm-deploy
 vendor:
   name: adesso SE
   website: https://adesso.de
 maintainer:
   name: Yves Vogl
   website: https://adesso.de
+# Mirrors Settings (src/aws_eks_helm_deploy/settings.py); unset optional values are "".
 variables:
   - name: AWS_REGION
-    default: eu-central-1
+    default: "eu-central-1"
   - name: AWS_ACCESS_KEY_ID
-    default: $AWS_ACCESS_KEY_ID
+    default: ""
   - name: AWS_SECRET_ACCESS_KEY
-    default: $AWS_SECRET_ACCESS_KEY
+    default: ""
+  - name: AWS_SESSION_TOKEN
+    default: ""
   - name: ROLE_ARN
     default: ""
   - name: SESSION_NAME
+    default: "BitbucketPipe"
+  - name: OIDC_AUDIENCE
     default: ""
   - name: CLUSTER_NAME
-    default: <required>
+    default: ""
   - name: CHART
-    default: <required>
+    default: ""
   - name: RELEASE_NAME
-    default: $CHART
+    default: ""
   - name: NAMESPACE
-    default: default
+    default: "default"
+  - name: CREATE_NAMESPACE
+    default: false
   - name: SET
     default: []
   - name: VALUES
     default: []
-  - name: DEBUG
+  - name: WAIT
     default: false
   - name: TIMEOUT
-    default: "5m"
+    default: "600s"
+  - name: HISTORY_MAX
+    default: ""
+  - name: REPO_URL
+    default: ""
+  - name: CHART_VERSION
+    default: ""
+  - name: REGISTRY_USERNAME
+    default: ""
+  - name: REGISTRY_PASSWORD
+    default: ""
+  - name: CHART_VERIFY
+    default: false
+  - name: CHART_VERIFY_CERTIFICATE_IDENTITY
+    default: ""
+  - name: CHART_VERIFY_CERTIFICATE_OIDC_ISSUER
+    default: ""
+  - name: ACTION
+    default: "upgrade"
+  - name: DRY_RUN
+    default: false
+  - name: LOG_FORMAT
+    default: "human"
+  - name: DEBUG
+    default: false
+  - name: INJECT_BITBUCKET_METADATA
+    default: ""
+  - name: POST_DIFF_AS_COMMENT
+    default: false
+  - name: BITBUCKET_TOKEN
+    default: ""
+  - name: SAFE_UPGRADE
+    default: false
+  - name: REVISION
+    default: ""
 
 tags:
   - aws

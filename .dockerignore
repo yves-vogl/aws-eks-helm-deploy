@@ -30,9 +30,6 @@ dist/
 # --- Test suite (never in runtime image) ---
 tests/
 
-# --- v1 semversioner artifacts ---
-.changes/
-
 # --- v1-only files not used in v2 image build ---
 RELEASING.md
 CHANGELOG.md
@@ -47,4 +44,3 @@ bitbucket-pipelines.yml
 # Not COPYd by Dockerfile (v1 legacy, dev tooling, design docs)
 docs/
 Makefile
-pipe/
