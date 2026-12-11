@@ -116,6 +116,31 @@ def test_decoded_url_uses_regional_sts_endpoint() -> None:
 
 
 @pytest.mark.unit
+def test_sts_client_is_created_without_endpoint_url(mocker: MockerFixture) -> None:
+    """The STS client gets region_name but no endpoint_url override."""
+    session = mocker.MagicMock()
+    session.client.return_value.generate_presigned_url.return_value = "https://example.invalid/"
+
+    generate_eks_token(session, _CLUSTER, _REGION)
+
+    _, kwargs = session.client.call_args
+    assert "endpoint_url" not in kwargs
+    assert kwargs["region_name"] == _REGION
+
+
+@pytest.mark.unit
+@mock_aws
+def test_china_partition_token_uses_cn_sts_host() -> None:
+    """A cn-* region resolves to the aws-cn STS host rather than amazonaws.com."""
+    region = "cn-north-1"
+    token = generate_eks_token(_make_session(region=region), _CLUSTER, region)
+    encoded = token[len(TOKEN_PREFIX) :]
+    padded = encoded + "=" * (-len(encoded) % 4)
+    url = base64.urlsafe_b64decode(padded).decode("utf-8")
+    assert urllib.parse.urlparse(url).hostname == "sts.cn-north-1.amazonaws.com.cn"
+
+
+@pytest.mark.unit
 @mock_aws
 def test_different_cluster_names_produce_different_tokens() -> None:
     """Different cluster names must yield different tokens (cluster name is signed)."""

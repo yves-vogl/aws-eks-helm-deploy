@@ -27,13 +27,32 @@ INJECT_BITBUCKET_METADATA flipped to bool | None per META-02/D4.
 from __future__ import annotations
 
 import json
+import re
 import types
-from typing import Any, Literal, Union, get_args, get_origin
+from typing import Any, Final, Literal, Union, get_args, get_origin
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from pydantic_settings.sources.providers.env import EnvSettingsSource
+
+from aws_eks_helm_deploy.duration import parse_duration
+
+DEFAULT_SESSION_NAME: Final[str] = "BitbucketPipe"
+"""Default for ``Settings.session_name``; equality with it means "not set by the user"."""
+
+SESSION_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"[\w+=,.@-]{2,64}", re.ASCII)
+"""AWS RoleSessionName constraint: 2-64 characters of ``[\\w+=,.@-]``."""
+
+# Helm v4.2.4 pkg/chart/v2/util/validate_name.go: validName and maxReleaseNameLen.
+_RELEASE_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*"
+)
+_RELEASE_NAME_MAX_LEN: Final[int] = 53
+
+# Kubernetes DNS-1123 label.
+_NAMESPACE_PATTERN: Final[re.Pattern[str]] = re.compile(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?")
+_NAMESPACE_MAX_LEN: Final[int] = 63
 
 
 class _CommaListEnvSource(EnvSettingsSource):
@@ -95,10 +114,10 @@ class Settings(BaseSettings):
     # AWS credentials (required at runtime in Phase 2+; optional in Phase 1 skeleton)
     aws_region: str = Field(default="eu-central-1", alias="AWS_REGION")
     aws_access_key_id: str | None = Field(default=None, alias="AWS_ACCESS_KEY_ID")
-    aws_secret_access_key: str | None = Field(default=None, alias="AWS_SECRET_ACCESS_KEY")
-    aws_session_token: str | None = Field(default=None, alias="AWS_SESSION_TOKEN")
+    aws_secret_access_key: SecretStr | None = Field(default=None, alias="AWS_SECRET_ACCESS_KEY")
+    aws_session_token: SecretStr | None = Field(default=None, alias="AWS_SESSION_TOKEN")
     role_arn: str | None = Field(default=None, alias="ROLE_ARN")
-    session_name: str = Field(default="BitbucketPipe", alias="SESSION_NAME")
+    session_name: str = Field(default=DEFAULT_SESSION_NAME, alias="SESSION_NAME")
 
     # OIDC (AUTH-03) — Phase 4
     oidc_audience: str | None = Field(default=None, alias="OIDC_AUDIENCE")
@@ -162,6 +181,54 @@ class Settings(BaseSettings):
     safe_upgrade: bool = Field(default=False, alias="SAFE_UPGRADE")
     # Target revision for ACTION=rollback. Helm revisions start at 1, so 0 can never match.
     revision: int | None = Field(default=None, ge=1, alias="REVISION")
+
+    @field_validator("release_name")
+    @classmethod
+    def _check_release_name(cls, value: str | None) -> str | None:
+        """Mirror Helm's release-name rule so the value can never be parsed as a flag."""
+        if value is None:
+            return value
+        if len(value) > _RELEASE_NAME_MAX_LEN or not _RELEASE_NAME_PATTERN.fullmatch(value):
+            raise ValueError(
+                f"RELEASE_NAME {value!r} is invalid: use lowercase alphanumerics, '-' and '.', "
+                f"start and end with an alphanumeric, at most {_RELEASE_NAME_MAX_LEN} characters"
+            )
+        return value
+
+    @field_validator("namespace")
+    @classmethod
+    def _check_namespace(cls, value: str) -> str:
+        """Require a Kubernetes DNS-1123 label."""
+        if len(value) > _NAMESPACE_MAX_LEN or not _NAMESPACE_PATTERN.fullmatch(value):
+            raise ValueError(
+                f"NAMESPACE {value!r} is invalid: use lowercase alphanumerics and '-', "
+                f"start and end with an alphanumeric, at most {_NAMESPACE_MAX_LEN} characters"
+            )
+        return value
+
+    @field_validator("timeout")
+    @classmethod
+    def _check_timeout(cls, value: str) -> str:
+        """Reject a TIMEOUT helm and the subprocess deadline cannot both understand."""
+        try:
+            parse_duration(value)
+        except ValueError:
+            raise ValueError(
+                f"TIMEOUT {value!r} is invalid: use hours, minutes and seconds such as "
+                "'600s', '10m' or '1h30m'"
+            ) from None
+        return value
+
+    @field_validator("session_name")
+    @classmethod
+    def _check_session_name(cls, value: str) -> str:
+        """An explicit SESSION_NAME must be a valid RoleSessionName."""
+        if not SESSION_NAME_PATTERN.fullmatch(value):
+            raise ValueError(
+                f"SESSION_NAME {value!r} is invalid: AWS requires 2-64 characters "
+                "from [A-Za-z0-9_+=,.@-]"
+            )
+        return value
 
     @model_validator(mode="after")
     def _check_chart_verify(self) -> Settings:

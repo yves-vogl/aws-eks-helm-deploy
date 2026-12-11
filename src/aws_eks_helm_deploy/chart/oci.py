@@ -14,7 +14,8 @@ Security:
   - registry_password is SecretStr | None, unwrapped once in ``_run_helm_registry_login``.
     ``HelmClient.registry_login`` passes it via ``--password-stdin``, never via argv.
 
-Isolated environment (everything points into the tempdir):
+Isolated environment (credentials and AWS_* variables are removed; everything else points
+into the tempdir):
   - DOCKER_CONFIG = <tmp>/docker-config (read by cosign)
   - HELM_REGISTRY_CONFIG = <tmp>/docker-config/config.json (written by ``helm registry
     login``, same docker-style file)
@@ -24,7 +25,6 @@ Isolated environment (everything points into the tempdir):
 
 from __future__ import annotations
 
-import os
 import pathlib
 import re
 import shutil
@@ -39,6 +39,7 @@ from aws_eks_helm_deploy.chart.base import ResolvedChart
 from aws_eks_helm_deploy.chart.local import _parse_chart_yaml
 from aws_eks_helm_deploy.errors import ChartResolutionError
 from aws_eks_helm_deploy.helm.client import HelmClient, _truncate_stderr
+from aws_eks_helm_deploy.subprocess_env import scrubbed_environ
 
 __all__: list[str] = ["OciChart"]
 
@@ -111,7 +112,7 @@ class OciChart:
             docker_config_dir = tmpdir / "docker-config"
             docker_config_dir.mkdir(exist_ok=True)
 
-            env: dict[str, str] = os.environ.copy()
+            env: dict[str, str] = scrubbed_environ()
             env["HELM_REGISTRY_CONFIG"] = str(docker_config_dir / "config.json")
             env["DOCKER_CONFIG"] = str(docker_config_dir)
             env["HELM_REPOSITORY_CONFIG"] = str(tmpdir / "repositories.yaml")
@@ -215,7 +216,7 @@ class OciChart:
                 capture_output=True,
                 text=True,
                 check=True,
-                env=env,
+                env=scrubbed_environ(env),
                 timeout=120,
             )
         except subprocess.CalledProcessError as exc:

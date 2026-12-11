@@ -183,10 +183,10 @@ def test_get_credentials_uses_unsigned_signature_version(
 
 @mock_aws
 @pytest.mark.unit
-def test_get_credentials_uses_regional_sts_endpoint(
+def test_get_credentials_leaves_sts_endpoint_to_botocore(
     mocker: MockerFixture,
 ) -> None:
-    """get_credentials() passes the regional STS endpoint_url to the client."""
+    """get_credentials() sets region_name but no endpoint_url on the STS client."""
     mock_sts = mocker.MagicMock()
     mock_sts.assume_role_with_web_identity.return_value = {
         "Credentials": {
@@ -204,9 +204,8 @@ def test_get_credentials_uses_regional_sts_endpoint(
     strategy = _make_strategy(region="eu-central-1")
     strategy.get_credentials()  # type: ignore[union-attr]
 
-    _call = mock_session.client.call_args
-    endpoint_url = _call.kwargs.get("endpoint_url")
-    assert endpoint_url == "https://sts.eu-central-1.amazonaws.com"
+    mock_session.client.assert_called_once()
+    assert "endpoint_url" not in mock_session.client.call_args.kwargs
 
 
 # ---------------------------------------------------------------------------

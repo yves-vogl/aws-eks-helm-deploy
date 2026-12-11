@@ -588,3 +588,111 @@ def test_revision_env_negative_raises_validation_error(monkeypatch: pytest.Monke
     monkeypatch.setenv("REVISION", "-1")
     with pytest.raises(pydantic.ValidationError):
         Settings()
+
+
+# ---------------------------------------------------------------------------
+# RELEASE_NAME / NAMESPACE validation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name",
+    ["web", "my-release", "r1", "a" * 53, "foo.bar", "a.b-c.d", "0abc"],
+)
+def test_release_name_valid(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Names accepted by Helm's ValidateReleaseName are accepted."""
+    monkeypatch.setenv("RELEASE_NAME", name)
+    assert Settings().release_name == name
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name",
+    [
+        "--post-renderer=/tmp/x",
+        "-leading-dash",
+        "trailing-",
+        "UpperCase",
+        "a" * 54,
+        "under_score",
+        "dot..dot",
+        ".leading",
+        "with space",
+        "",
+    ],
+)
+def test_release_name_invalid(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Flag-like, uppercase, over-long and malformed names fail at startup."""
+    monkeypatch.setenv("RELEASE_NAME", name)
+    with pytest.raises(ValidationError, match="RELEASE_NAME"):
+        Settings()
+
+
+@pytest.mark.unit
+def test_release_name_unset_stays_none() -> None:
+    """RELEASE_NAME stays optional at the settings level."""
+    assert Settings().release_name is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("ns", ["default", "kube-system", "a", "a" * 63, "team-1"])
+def test_namespace_valid(monkeypatch: pytest.MonkeyPatch, ns: str) -> None:
+    """DNS-1123 labels are accepted."""
+    monkeypatch.setenv("NAMESPACE", ns)
+    assert Settings().namespace == ns
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "ns",
+    ["--kubeconfig=/x", "-ns", "ns-", "Prod", "a" * 64, "a.b", "a_b", ""],
+)
+def test_namespace_invalid(monkeypatch: pytest.MonkeyPatch, ns: str) -> None:
+    """Flag-like, uppercase, dotted and over-long namespaces fail at startup."""
+    monkeypatch.setenv("NAMESPACE", ns)
+    with pytest.raises(ValidationError, match="NAMESPACE"):
+        Settings()
+
+
+# ---------------------------------------------------------------------------
+# TIMEOUT validation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["600s", "10m", "1h", "1h30m", "5m30s"])
+def test_timeout_valid(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """Durations the subprocess deadline can parse are kept verbatim for helm."""
+    monkeypatch.setenv("TIMEOUT", value)
+    assert Settings().timeout == value
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", ["600", "0s", "", "10 m", "1.5h", "300ms", "abc"])
+def test_timeout_invalid(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    """A TIMEOUT the parser rejects fails at startup instead of mid-deploy."""
+    monkeypatch.setenv("TIMEOUT", value)
+    with pytest.raises(ValidationError, match="TIMEOUT"):
+        Settings()
+
+
+# ---------------------------------------------------------------------------
+# AWS secrets are SecretStr
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_aws_secret_fields_are_secretstr_and_hidden_in_repr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN never appear in repr or str."""
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "super-secret-key")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "super-secret-token")
+    s = Settings()
+    assert isinstance(s.aws_secret_access_key, SecretStr)
+    assert isinstance(s.aws_session_token, SecretStr)
+    assert s.aws_secret_access_key.get_secret_value() == "super-secret-key"
+    for text in (repr(s), str(s)):
+        assert "super-secret-key" not in text
+        assert "super-secret-token" not in text

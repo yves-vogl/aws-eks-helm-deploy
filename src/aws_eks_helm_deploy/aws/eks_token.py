@@ -61,7 +61,7 @@ def generate_eks_token(
         cluster_name: EKS cluster name (becomes the x-k8s-aws-id header value).
             Signed into the URL via SigV4 HMAC — changing the name changes the token.
         region: AWS region where the cluster lives.
-            Determines the regional STS endpoint (`sts.{region}.amazonaws.com`).
+            Determines the regional STS endpoint, e.g. `sts.{region}.amazonaws.com`.
 
     Returns:
         Bearer token string starting with 'k8s-aws-v1.' and containing no
@@ -71,11 +71,11 @@ def generate_eks_token(
         EksTokenError: If botocore raises ClientError (e.g. invalid credentials,
             STS service errors) or NoCredentialsError (session misconfiguration).
     """
-    # Always use the regional STS endpoint — the global endpoint is rejected
-    # by most EKS clusters (T-02-01-03 mitigation).
+    # botocore resolves the regional STS endpoint from the session region
+    # (sts_regional_endpoints defaults to "regional"), including other partitions.
     sts = session.client(
         "sts",
-        endpoint_url=f"https://sts.{region}.amazonaws.com",
+        region_name=region,
         config=botocore.config.Config(
             retries={"max_attempts": 3, "mode": "standard"},
         ),
