@@ -116,12 +116,14 @@ class RollbackAction:
         if self._kubeconfig_override is not None:
             client = HelmClient(self._kubeconfig_override)
             cluster_name = s.cluster_name
-            self._run_rollback(client, release, revision, s.namespace, s.timeout)
+            self._run_rollback(client, release, revision, s.namespace, s.timeout, wait=s.wait)
         else:
             try:
                 with write_kubeconfig(cluster, token) as kubeconfig_path:
                     client = HelmClient(kubeconfig_path)
-                    self._run_rollback(client, release, revision, s.namespace, s.timeout)
+                    self._run_rollback(
+                        client, release, revision, s.namespace, s.timeout, wait=s.wait
+                    )
             except OSError as exc:
                 raise KubeconfigError(f"Failed to write kubeconfig: {exc}") from exc
             cluster_name = cluster.name
@@ -154,6 +156,8 @@ class RollbackAction:
         revision: int,
         namespace: str,
         timeout: str,
+        *,
+        wait: bool = False,
     ) -> None:
         """Execute pre-flight check then helm rollback. Raises on pre-flight failure."""
         # Pre-flight: fetch history and validate target revision
@@ -181,4 +185,5 @@ class RollbackAction:
             revision=revision,
             namespace=namespace,
             timeout=timeout,
+            wait=wait,
         )

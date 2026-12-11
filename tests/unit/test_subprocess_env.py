@@ -99,9 +99,11 @@ def _ok(stdout: str = "") -> CompletedProcess[str]:
 
 @pytest.mark.unit
 def test_run_helm_env_is_scrubbed(secret_env: None, mocker: Any) -> None:
-    mock_run = mocker.patch(_HELM_RUN, return_value=_ok("[]"))
+    mock_popen = mocker.patch("aws_eks_helm_deploy.helm.client.subprocess.Popen")
+    mock_popen.return_value.communicate.return_value = ("[]", "")
+    mock_popen.return_value.returncode = 0
     _client().history("rel", "default", "30s")
-    _assert_scrubbed(mock_run.call_args.kwargs["env"])
+    _assert_scrubbed(mock_popen.call_args.kwargs["env"])
 
 
 @pytest.mark.unit

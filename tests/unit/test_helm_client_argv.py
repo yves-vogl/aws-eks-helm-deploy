@@ -430,11 +430,12 @@ def test_build_argv_safe_upgrade_true_appends_wait_rollback_description() -> Non
 
 @pytest.mark.unit
 def test_build_rollback_argv_minimal_shape() -> None:
-    """_build_rollback_argv returns exact 8-element stable shape (PIPE-04)."""
+    """_build_rollback_argv returns the stable 10-element shape incl. --timeout (PIPE-04)."""
     argv = _client()._build_rollback_argv(
         release="my-release",
         revision=3,
         namespace="ns",
+        timeout="600s",
     )
     assert argv == [
         "helm",
@@ -445,7 +446,27 @@ def test_build_rollback_argv_minimal_shape() -> None:
         "ns",
         "--kubeconfig",
         "/tmp/test-kubeconfig.yaml",
+        "--timeout",
+        "600s",
     ]
+
+
+@pytest.mark.unit
+def test_build_rollback_argv_with_wait_appends_wait() -> None:
+    """wait=True appends a bare --wait after --timeout."""
+    argv = _client()._build_rollback_argv(
+        release="my-release", revision=3, namespace="ns", timeout="10m", wait=True
+    )
+    assert argv[-3:] == ["--timeout", "10m", "--wait"]
+
+
+@pytest.mark.unit
+def test_build_rollback_argv_without_wait_omits_wait() -> None:
+    """wait=False (default) does not emit --wait."""
+    argv = _client()._build_rollback_argv(
+        release="my-release", revision=3, namespace="ns", timeout="10m"
+    )
+    assert "--wait" not in argv
 
 
 @pytest.mark.unit
@@ -455,6 +476,7 @@ def test_build_rollback_argv_uses_str_of_revision_int() -> None:
         release="rel",
         revision=42,
         namespace="default",
+        timeout="600s",
     )
     assert argv[3] == "42"
     assert isinstance(argv[3], str)
