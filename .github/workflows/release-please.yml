@@ -2,11 +2,14 @@
 # On every push to main, googleapis/release-please-action inspects accumulated
 # Conventional Commits and opens-or-updates a single Release PR. The PR DOES NOT
 # auto-merge (D1); Yves reviews and squash-merges manually. The merged release-PR
-# pushes a tag (e.g. v2.0.0) which triggers release.yml (Plan 06-03 + 06-04).
+# creates the tag and GitHub Release (e.g. v3.0.1) using GITHUB_TOKEN.
 #
-# Pitfall #1: This workflow only AUTHORS the Release PR. It does NOT sign or push
-# the image. id-token:write is therefore NOT requested here — that permission is
-# reserved for release.yml (the only workflow allowed to mint OIDC tokens).
+# Tags created with GITHUB_TOKEN do NOT trigger `on: push: tags` workflows, so the
+# `publish` job below calls release.yml (workflow_call) once a release was created.
+#
+# Pitfall #1: the release-please job only AUTHORS the Release PR and the tag. The
+# `publish` job grants id-token:write solely because release.yml needs it for
+# keyless signing; the called workflow still declares its own per-job scopes.
 name: release-please
 
 on:
@@ -30,11 +33,15 @@ jobs:
     permissions:
       contents: write          # release-please pushes the release branch
       pull-requests: write     # release-please opens/updates the Release PR
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run release-please
+        id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           # The project ships its release-please config at the dot-prefixed path
@@ -47,3 +54,18 @@ jobs:
           config-file: .release-please-config.json
           manifest-file: .release-please-manifest.json
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Runs only when a Release PR was merged and release-please created the tag.
+  publish:
+    name: publish
+    needs: [release-please]
+    if: needs.release-please.outputs.release_created == 'true'
+    # The caller must grant at least what release.yml's jobs request.
+    permissions:
+      contents: write          # sign-and-attest edits the GitHub Release
+      packages: write          # push images + cosign artifacts to GHCR
+      id-token: write          # keyless signing + build provenance
+      attestations: write      # SLSA provenance store
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}

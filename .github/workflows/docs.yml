@@ -49,9 +49,13 @@ jobs:
       - name: Build docs (strict — fail on warnings)
         run: uv run --extra docs mkdocs build --strict
 
-      - name: Deploy v2 + latest alias to gh-pages (mike)
+      - name: Deploy current major + latest alias to gh-pages (mike)
         if: github.ref == 'refs/heads/main'
-        run: uv run --extra docs mike deploy --push --update-aliases v2 latest
+        run: |
+          # Current major comes from the release-please manifest (e.g. 3.0.0 -> v3).
+          MAJOR="$(jq -r '."."' .release-please-manifest.json | cut -d. -f1)"
+          [[ "${MAJOR}" =~ ^[0-9]+$ ]] || { echo "Cannot derive major from manifest: ${MAJOR}" >&2; exit 1; }
+          uv run --extra docs mike deploy --push --update-aliases "v${MAJOR}" latest
 
       - name: Deploy versioned tag alias to gh-pages (mike)
         if: startsWith(github.ref, 'refs/tags/v')

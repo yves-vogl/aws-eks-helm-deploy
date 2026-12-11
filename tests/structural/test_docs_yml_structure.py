@@ -75,7 +75,7 @@ def test_docs_yml_generator_runs_before_strict_build() -> None:
 
 def test_docs_yml_has_mike_deploy_step() -> None:
     text = WF.read_text()
-    assert "mike deploy --push --update-aliases v2 latest" in text
+    assert "mike deploy --push --update-aliases" in text
 
 
 def test_docs_yml_strict_build_step() -> None:
