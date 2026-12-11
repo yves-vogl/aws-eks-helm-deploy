@@ -22,6 +22,7 @@ CONFIG_PATH = REPO_ROOT / ".release-please-config.json"
 MANIFEST_PATH = REPO_ROOT / ".release-please-manifest.json"
 PIPE_YML = REPO_ROOT / "pipe.yml"
 PYPROJECT = REPO_ROOT / "pyproject.toml"
+UV_LOCK = REPO_ROOT / "uv.lock"
 INIT_PY = REPO_ROOT / "src" / "aws_eks_helm_deploy" / "__init__.py"
 # release-please src/updaters/python/python-file-with-version.ts
 _PYTHON_UPDATER_PATTERN = re.compile(
@@ -117,6 +118,20 @@ def test_extra_files_bumps_pipe_yml_with_the_generic_updater(package: dict[str, 
     assert {"type": "generic", "path": "pipe.yml"} in extra_files, f"Found: {extra_files}"
 
 
+def test_extra_files_bumps_the_project_version_in_uv_lock(package: dict[str, Any]) -> None:
+    """uv.lock records the project's own version; CI runs `uv lock --check`.
+
+    release-please's toml parser wraps every value as {start, end, value}, so the
+    filter compares ``@.name.value``.
+    """
+    expected = {
+        "type": "toml",
+        "path": "uv.lock",
+        "jsonpath": "$.package[?(@.name.value=='aws-eks-helm-deploy')].version",
+    }
+    assert expected in package["extra-files"], f"Found: {package['extra-files']}"
+
+
 def test_pipe_yml_image_line_is_annotated_for_release_please() -> None:
     """The image line carries the full registry path and the inline version marker."""
     lines = [ln for ln in PIPE_YML.read_text().splitlines() if ln.startswith("image:")]
@@ -133,9 +148,14 @@ def test_init_fallback_is_out_of_reach_of_the_python_updater() -> None:
 
 
 def test_manifest_pyproject_and_pipe_yml_versions_agree() -> None:
-    """The manifest, pyproject.toml and the pipe.yml image tag move in lockstep."""
+    """The manifest, pyproject.toml, uv.lock and the pipe.yml image tag move in lockstep."""
     manifest_version = json.loads(MANIFEST_PATH.read_text())["."]
     pyproject_version = tomllib.loads(PYPROJECT.read_text())["project"]["version"]
     image = yaml.safe_load(PIPE_YML.read_text())["image"]
+    lock = tomllib.loads(UV_LOCK.read_text())
+    (locked_version,) = (
+        pkg["version"] for pkg in lock["package"] if pkg["name"] == "aws-eks-helm-deploy"
+    )
     assert pyproject_version == manifest_version
+    assert locked_version == manifest_version
     assert image == f"ghcr.io/yves-vogl/aws-eks-helm-deploy:{manifest_version}"
