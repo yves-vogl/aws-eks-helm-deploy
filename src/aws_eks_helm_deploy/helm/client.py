@@ -759,8 +759,8 @@ class HelmClient:
         env: dict[str, str],
         timeout: int,
         error_prefix: str,
-    ) -> None:
-        """Run a helm sub-command; raise ChartResolutionError on non-zero returncode.
+    ) -> str:
+        """Run a helm sub-command and return its stdout; raise on non-zero returncode.
 
         Unlike upgrade_install, chart-resolution sub-commands (repo add, repo update, pull)
         raise ChartResolutionError (exit_code=4), NOT HelmExecutionError (exit_code=5),
@@ -796,6 +796,7 @@ class HelmClient:
             raise ChartResolutionError(
                 f"{error_prefix} returned {result.returncode} — last stderr: {truncated_stderr}"
             )
+        return result.stdout
 
     # -----------------------------------------------------------------------
     # Public chart-resolution methods (Plan 04-06)
@@ -913,7 +914,7 @@ class HelmClient:
         untar_dir: pathlib.Path,
         version: str | None,
         env: dict[str, str],
-    ) -> None:
+    ) -> str:
         """Run ``helm pull oci://<reference> --destination ... --untar --untar-dir ...``.
 
         Args:
@@ -927,8 +928,11 @@ class HelmClient:
 
         Raises:
             ChartResolutionError: helm exited non-zero or timed out (exit_code=4).
+
+        Returns:
+            helm's stdout, which carries the ``Digest: sha256:<hex>`` line of the pulled chart.
         """
         argv = self._build_pull_oci_argv(reference, destination, untar_dir, version)
-        self._run_helm_subcommand(
+        return self._run_helm_subcommand(
             argv, env=env, timeout=600, error_prefix=f"helm pull oci://{reference}"
         )

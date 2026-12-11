@@ -713,6 +713,18 @@ def test_registry_login_timeout_raises_chart_resolution_error(mocker: Any) -> No
 
 
 @pytest.mark.unit
+def test_pull_oci_returns_stdout(mocker: Any) -> None:
+    """pull_oci returns helm's stdout so callers can read the pulled digest."""
+    out = "Pulled: h/r/c:1\nDigest: sha256:" + "ab" * 32 + "\n"
+    mocker.patch(
+        _PATCH_TARGET,
+        return_value=CompletedProcess(args=[], returncode=0, stdout=out, stderr=""),
+    )
+    got = _client().pull_oci("h/r/c", pathlib.Path("/d"), pathlib.Path("/u"), "1", {})
+    assert got == out
+
+
+@pytest.mark.unit
 def test_pull_oci_happy_path_with_version(mocker: Any) -> None:
     """pull_oci happy path with version: subprocess.run returns 0, no exception."""
     mock_run = mocker.patch(

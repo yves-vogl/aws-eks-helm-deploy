@@ -30,7 +30,7 @@ import json
 import types
 from typing import Any, Literal, Union, get_args, get_origin
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 from pydantic_settings.sources.providers.env import EnvSettingsSource
@@ -162,6 +162,19 @@ class Settings(BaseSettings):
     safe_upgrade: bool = Field(default=False, alias="SAFE_UPGRADE")
     # Target revision for ACTION=rollback. Helm revisions start at 1, so 0 can never match.
     revision: int | None = Field(default=None, ge=1, alias="REVISION")
+
+    @model_validator(mode="after")
+    def _check_chart_verify(self) -> Settings:
+        """CHART_VERIFY needs an OCI chart plus a pinned signer identity and issuer."""
+        if not self.chart_verify:
+            return self
+        if not (self.chart or "").startswith("oci://"):
+            raise ValueError("CHART_VERIFY=true requires CHART to start with 'oci://'")
+        if not self.chart_verify_certificate_identity:
+            raise ValueError("CHART_VERIFY=true requires CHART_VERIFY_CERTIFICATE_IDENTITY")
+        if not self.chart_verify_certificate_oidc_issuer:
+            raise ValueError("CHART_VERIFY=true requires CHART_VERIFY_CERTIFICATE_OIDC_ISSUER")
+        return self
 
     @classmethod
     def settings_customise_sources(
