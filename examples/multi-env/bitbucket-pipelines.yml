@@ -19,7 +19,7 @@ pipelines:
           deployment: production-preview
           oidc: true
           script:
-            - pipe: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2
+            - pipe: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:3
               variables:
                 ACTION: diff
                 OIDC_AUDIENCE: $OIDC_AUDIENCE
@@ -39,7 +39,7 @@ pipelines:
           deployment: production
           oidc: true
           script:
-            - pipe: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2
+            - pipe: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:3
               variables:
                 OIDC_AUDIENCE: $OIDC_AUDIENCE
                 ROLE_ARN: $DEPLOY_ROLE_ARN

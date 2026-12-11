@@ -10,7 +10,7 @@ informed: consumers configuring both static AWS keys and OIDC tokens
 
 ## Context and Problem Statement
 
-Phase 4 originally specified that when consumers configure both `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` AND an OIDC token source (`AWS_WEB_IDENTITY_TOKEN_FILE` or a workflow-injected token), the OIDC path would win. Yves corrected this after consulting the underlying `botocore` default credential resolver: in `botocore`'s built-in chain, static environment-variable credentials precede web-identity / role-assumption sources. Diverging from `botocore`'s default produces "the AWS CLI behaves one way, this pipe behaves another way" surprise — exactly the failure mode we want to avoid for an EKS-deploy tool.
+The original design specified that when consumers configure both `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` AND an OIDC token source (`AWS_WEB_IDENTITY_TOKEN_FILE` or a workflow-injected token), the OIDC path would win. Yves corrected this after consulting the underlying `botocore` default credential resolver: in `botocore`'s built-in chain, static environment-variable credentials precede web-identity / role-assumption sources. Diverging from `botocore`'s default produces "the AWS CLI behaves one way, this pipe behaves another way" surprise — exactly the failure mode we want to avoid for an EKS-deploy tool.
 
 ## Decision Drivers
 
@@ -21,7 +21,7 @@ Phase 4 originally specified that when consumers configure both `AWS_ACCESS_KEY_
 
 ## Considered Options
 
-* OIDC wins (the original Phase 4 spec, before the boto3 default was rechecked).
+* OIDC wins (the original design, before the boto3 default was rechecked).
 * Static keys win, matching `botocore`'s default credential resolver chain.
 * Explicit env-var (`AUTH_STRATEGY=static|oidc`) — consumer must opt-in to a strategy.
 
@@ -34,12 +34,12 @@ Chosen option: **"Static keys win, matching `botocore`'s default credential reso
 * Good, because consumer mental model matches `awscli` / `boto3` defaults.
 * Good, because the WARN log `auth.precedence.static_keys_won_over_oidc` is a single, greppable signal — once per process, never spammed.
 * Good, because misconfigurations are visible in the deploy log rather than hidden behind silent path selection.
-* Bad, because consumers who *expected* OIDC to win (e.g., based on the Phase 4 pre-revision text) need to read the WARN log and either unset their static keys or accept the static-key path.
+* Bad, because consumers who *expected* OIDC to win (e.g., based on the original design) need to read the WARN log and either unset their static keys or accept the static-key path.
 * Bad, because the WARN log is one-shot per process; a long-running pipeline only sees it once at startup.
 
 ## Pros and Cons of the Options
 
-### OIDC wins (Phase 4 original)
+### OIDC wins (original design)
 
 * Good, because OIDC is the modern, keyless story — winning it by default would push consumers toward the secure path.
 * Bad, because contradicts the `botocore` default chain — produces "why is this different from `aws sts get-caller-identity`?" surprise.
@@ -61,6 +61,6 @@ Chosen option: **"Static keys win, matching `botocore`'s default credential reso
 
 ## More Information
 
-* Sources: [Phase 4 CONTEXT](https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/04-oidc-chart-source-extensions/04-CONTEXT.md) D1 (the corrected precedence), REQUIREMENTS.md AUTH-04 (revised 2026-06-18 to match `botocore` default).
+* Sources: `src/aws_eks_helm_deploy/auth/__init__.py` (`select_strategy`) implements the precedence; the botocore credential resolver chain is the reference.
 * Cross-references: ADR-0004 (boto3-only — the same `botocore` chain is in play for token generation).
 * NIH check: we use `boto3` / `botocore`'s built-in credential resolver chain rather than implementing a custom one. The pipe adds one diagnostic WARN log on top of the upstream behavior; it does not replace it.

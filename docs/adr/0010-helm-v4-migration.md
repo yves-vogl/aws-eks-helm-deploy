@@ -82,5 +82,5 @@ Chosen option: **"Option A — Migrate to Helm v4 and bump the pipe to v3.0.0"**
 - Helm v4.2.2 source for `--atomic` deprecation: [pkg/cmd/upgrade.go L290-292](https://raw.githubusercontent.com/helm/helm/v4.2.2/pkg/cmd/upgrade.go)
 - helm-diff v4-compatible release notes: https://github.com/databus23/helm-diff/releases (the v3.15.x line added helm v4 support)
 - Cross-references: [ADR-0002](0002-v2-clean-break.md) (clean-break precedent for runtime-major bumps), [ADR-0009](0009-src-layout-no-compat-shims.md) (no compat shims — same philosophy applied to the helm-3 argv: we don't emit both `--atomic` and `--rollback-on-failure` for "v3+v4 compat", we pick the canonical v4 form and document the forward-incompatibility).
-- Release timing: v3.0.0 is prepared on `main` after PR #71 merges; the release-please-generated Release PR is held until **August 2026** (six-week soak between content-freeze and tag-publish) — see [docs/migration/v2-to-v3.md](../migration/v2-to-v3.md) for the launch timeline.
+- Release timing: v3.0.0 was cut from `main` in August 2026, after a soak period between content freeze and tag; see [docs/migration/v2-to-v3.md](../migration/v2-to-v3.md) for the launch timeline.
 - NIH check: we are bumping an upstream-maintained binary, not re-implementing helm. Not applicable.

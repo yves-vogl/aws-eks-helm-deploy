@@ -46,7 +46,7 @@ Chosen option: **"Two native runners with per-arch push + manifest fan-in"**, be
 ### QEMU emulation on a single runner
 
 * Good, because single job, simplest YAML.
-* Bad, because **silently broken ARM64 outputs** under known instruction patterns (07-RESEARCH.md Pitfall #5).
+* Bad, because **silently broken ARM64 outputs** under known instruction patterns (a known QEMU failure mode).
 * Bad, because 5-10× slower for the ARM64 leg.
 * Bad, because per-arch acceptance tests cannot run natively.
 
@@ -65,6 +65,6 @@ Chosen option: **"Two native runners with per-arch push + manifest fan-in"**, be
 
 ## More Information
 
-* Sources: [Phase 6 CONTEXT](https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/06-release-pipeline-supply-chain/06-CONTEXT.md) (multi-arch decision), 07-RESEARCH.md Pitfall #5 (silent QEMU breakage), REQUIREMENTS.md IMAGE-04 (multi-arch).
+* Sources: `.github/workflows/release.yml` builds each architecture on its native runner and assembles the manifest.
 * Cross-references: ADR-0001 (forge primacy — `ubuntu-24.04-arm` is GitHub-hosted only), ADR-0003 (cosign — each per-arch image signs independently).
 * NIH check: we use upstream `docker buildx imagetools create` to assemble the multi-arch manifest; we do not hand-roll manifest assembly.

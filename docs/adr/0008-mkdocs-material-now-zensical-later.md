@@ -10,15 +10,15 @@ informed: documentation contributors, future v2.1 maintainers
 
 ## Context and Problem Statement
 
-v2.0 needs a documentation site (DOC-01..DOC-07) covering quick-start, configuration reference, migration guide, ADRs, and admin/runbook content. The natural default — mkdocs-material — entered maintenance mode on 2025-11-06 (squidfunk/mkdocs-material#8523), with critical-fix support through November 2026. Zensical is the announced successor from the same maintainer but is not yet stable. We must pick a documentation platform that ships v2.0 on time without committing to a tool that will be unmaintained inside our security-support window.
+v2.0 needs a documentation site covering quick-start, configuration reference, migration guide, ADRs, and admin/runbook content. The natural default — mkdocs-material — entered maintenance mode on 2025-11-06 (squidfunk/mkdocs-material#8523), with critical-fix support through November 2026. Zensical is the announced successor from the same maintainer but is not yet stable. We must pick a documentation platform that ships v2.0 on time without committing to a tool that will be unmaintained inside our security-support window.
 
 ## Decision Drivers
 
 * Stability today — v2.0 must ship its docs site at tag-cut; no platform churn allowed in the release window.
 * GitHub Pages compatibility — the docs site is published from `gh-pages` via the existing `docs.yml` workflow.
 * Ecosystem familiarity — mkdocs-material is the most widely-deployed Python project documentation platform; contributors do not need to learn a new toolchain.
-* 12-18 month maintenance horizon — mkdocs-material's critical-fix support through Nov 2026 comfortably exceeds the v1.x 6-month security window (D10) and gives us until v2.1+ to migrate to Zensical.
-* Theme + plugin maturity — `mike` for versioned docs, `pymdown-extensions`, `mkdocstrings-python` (for the settings-doc autogeneration in Plan 07-03) are all mkdocs-material-native.
+* 12-18 month maintenance horizon — mkdocs-material's critical-fix support through Nov 2026 comfortably exceeds the planned v2.0 support window and gives us until v2.1+ to migrate to Zensical.
+* Theme + plugin maturity — `mike` for versioned docs, `pymdown-extensions`, `mkdocstrings-python` (for the settings-doc autogeneration) are all mkdocs-material-native.
 
 ## Considered Options
 
@@ -29,7 +29,7 @@ v2.0 needs a documentation site (DOC-01..DOC-07) covering quick-start, configura
 
 ## Decision Outcome
 
-Chosen option: **"mkdocs-material 9.7.6 now; migrate to Zensical when stable"**, because mkdocs-material is the only option that satisfies stability + GitHub-Pages-compatibility + ecosystem-familiarity + the maintenance-horizon requirement on the v2.0 release date. The Zensical migration is tracked as DOC-NEXT-01 in the requirements register for v2.1+ — we will migrate once Zensical reaches a stable release and has migration tooling from mkdocs-material.
+Chosen option: **"mkdocs-material 9.7.x now; migrate to Zensical when stable"**, because mkdocs-material is the only option that satisfies stability + GitHub-Pages-compatibility + ecosystem-familiarity + the maintenance-horizon requirement on the v2.0 release date. The Zensical migration is deferred — we will migrate once Zensical reaches a stable release and has migration tooling from mkdocs-material.
 
 ### Consequences
 
@@ -70,6 +70,6 @@ Chosen option: **"mkdocs-material 9.7.6 now; migrate to Zensical when stable"**,
 
 ## More Information
 
-* Sources: [Phase 7 CONTEXT](https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/07-documentation-site-migration-guide/07-CONTEXT.md) D1 (mkdocs choice), 07-RESEARCH.md Q1 (mkdocs-material 9.7.6 PyPI pin), Q10 Pitfall #2 (maintenance-mode through Nov 2026), DOC-NEXT-01 (Zensical migration tracked for v2.1+).
+* Sources: mkdocs-material maintenance-mode announcement (squidfunk/mkdocs-material#8523).
 * Cross-references: ADR-0002 (clean break — the docs site is part of v2.x; v1.x has no docs site to migrate).
 * NIH check: mkdocs-material is the upstream maintained tool. We are not building a custom static-site generator. The planned Zensical migration is following the upstream maintainer's published successor, not branching off independently.

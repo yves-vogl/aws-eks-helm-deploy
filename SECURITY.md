@@ -4,8 +4,9 @@
 
 | Version | Supported              |
 |---------|------------------------|
-| 2.x     | Yes (active development on `main`) |
-| 1.x     | **Not maintained.** Frozen at v1.3.0 on Docker Hub. No security fixes are committed to v1.x; please migrate to v2.x. |
+| 3.x     | Yes (developed on `main`) |
+| 2.x     | Frozen at v2.1.0, the last Helm 3 build. No further releases; migrate to 3.x. |
+| 1.x     | **Not maintained.** Frozen at v1.3.0 on Docker Hub. No security or bug fixes; please migrate. |
 
 ## Reporting a vulnerability
 
@@ -35,32 +36,32 @@ If the issue is being actively exploited in the wild, the disclosure window coll
 
 In scope:
 
-- The Pipe runtime image published to GHCR (`ghcr.io/yves-vogl/aws-eks-helm-deploy`) for v2.x.
+- The Pipe runtime image published to GHCR (`ghcr.io/yves-vogl/aws-eks-helm-deploy`) for the supported versions.
 - The source code in `src/aws_eks_helm_deploy/`, the `Dockerfile`, and CI/CD workflows under `.github/workflows/`.
 - Documented configuration interfaces (environment variables, `pipe.yml`).
 - The build supply chain (`pyproject.toml`, `uv.lock`, `Dockerfile` base-image pins, helm/helm-diff version pins).
 
 Out of scope:
 
-- The v1.x image on Docker Hub (frozen; report v1 issues against the corresponding Bitbucket repository).
+- The v1.x image on Docker Hub (frozen and not maintained).
 - Vulnerabilities in upstream Helm, Kubernetes, or AWS services themselves (please report to their respective security teams).
 - Consumer misconfiguration (e.g. overly permissive IAM policies on the consumer side).
 - Findings that require physical access to a developer's machine.
 
-## What we do automatically
+## Automated checks
 
-This repository runs several automated security gates that may catch issues before a manual report is needed:
+These checks run in this repository and may catch an issue before a report is needed:
 
-- **gitleaks** as a pre-commit hook (every commit + every CI run).
-- **pip-audit** on every PR via `scripts/pip-audit-with-stale-check.sh` (Python dependency CVE scan with stale-ignore detection).
-- **CodeQL** static analysis on every PR + weekly on `main` (Security tab → Code scanning alerts).
-- **OpenSSF Scorecard** weekly (Security tab; live badge on the README).
-- **Trivy** image scanning on every PR (image filesystem + Dockerfile + chart fixtures + secret-leak patterns) AND on a daily scheduled rescan against the published GHCR image (`ghcr.io/yves-vogl/aws-eks-helm-deploy:latest` and `:2`); findings upload to GitHub Code Scanning and CRITICAL/HIGH findings open auto-deduplicated GitHub Issues.
-- **Cosign** keyless signing of the released image (Sigstore / Fulcio / Rekor) AND Cosign attestation of two SBOMs (SPDX + CycloneDX) AND SLSA build provenance via `actions/attest-build-provenance` — every release is verifiable via `cosign verify ghcr.io/yves-vogl/aws-eks-helm-deploy:<tag>` and `gh attestation verify`.
-- **Cosign verify** as a PR gate (`.github/workflows/cosign-verify.yml`) — every PR runs `cosign verify` against the most recent published image to catch sign-chain regressions.
-- **Dependabot** for `pip`, `docker`, and `github-actions` ecosystems with weekly grouping; auto-merge once required checks pass.
+- **pip-audit** on every PR, through `scripts/pip-audit-with-stale-check.sh`, which also flags stale suppressions. The same script is a pre-push hook.
+- **gitleaks** as a local pre-commit hook.
+- **CodeQL** on pushes and PRs, and weekly.
+- **OpenSSF Scorecard**, weekly.
+- **Trivy** on the built image and the Dockerfile on every PR, and a daily rescan of the published `:latest` and current-major images. Findings go to code scanning, and CRITICAL or HIGH findings open a deduplicated issue.
+- **cosign** keyless signatures, SPDX and CycloneDX SBOM attestations, and GitHub build provenance on every release. See [RELEASING.md](RELEASING.md) for the verification commands.
+- **cosign-verify**, a PR check that verifies the signature and SBOM attestations of the latest published image.
+- **Dependabot** for the `uv`, `docker` and `github-actions` ecosystems, weekly, with auto-merge once required checks pass.
 
-If your finding is something one of these tools should have caught and didn't, please mention that in the report — it helps us improve the gate.
+If your finding is something one of these should have caught, say so in the report.
 
 ## Acknowledgements
 

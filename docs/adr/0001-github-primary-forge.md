@@ -62,6 +62,6 @@ Chosen option: **"Move primary to GitHub; keep Bitbucket Pipe Marketplace listin
 
 ## More Information
 
-* Sources: [Phase 6 CONTEXT](https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/06-release-pipeline-supply-chain/06-CONTEXT.md), REQUIREMENTS.md MIG-01 (v1.3.0 frozen on Docker Hub, v2.0 on GHCR).
+* Sources: the [v1 → v2 migration guide](../migration/v1-to-v2.md) describes the outcome (v1.3.0 frozen on Docker Hub, v2 on GHCR).
 * Cross-references: ADR-0002 (clean break — explains why v1 stays frozen rather than receiving v2 features), ADR-0003 (cosign keyless — the security-critical driver), ADR-0007 (multi-arch native runners — depends on GitHub-hosted ARM64).
 * NIH check: we use upstream GitHub Actions (`actions/attest-build-provenance`, `sigstore/cosign-installer`, `googleapis/release-please-action`) rather than hand-rolling. Bitbucket-specific reimplementations of these would be NIH.

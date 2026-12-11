@@ -16,7 +16,7 @@ pipelines:
           name: Deploy to EKS (basic)
           deployment: production
           script:
-            - pipe: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2
+            - pipe: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:3
               variables:
                 AWS_ACCESS_KEY_ID: $AWS_ACCESS_KEY_ID
                 AWS_SECRET_ACCESS_KEY: $AWS_SECRET_ACCESS_KEY

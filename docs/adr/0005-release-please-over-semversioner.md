@@ -63,6 +63,6 @@ Chosen option: **"release-please-action v4 with `release-type: python`"**, becau
 
 ## More Information
 
-* Sources: [Phase 6 CONTEXT](https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/06-release-pipeline-supply-chain/06-CONTEXT.md), REQUIREMENTS.md CI-02 (release-please-action), 07-RESEARCH.md C2 (release-please version pin).
+* Sources: [release-please-action](https://github.com/googleapis/release-please-action) documentation; the resulting flow is described in [RELEASING.md](https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/RELEASING.md).
 * Cross-references: ADR-0001 (forge primacy — release-please is GitHub-only), ADR-0003 (cosign — same workflow as release), ADR-0002 (clean break — v2 is the version line release-please owns).
 * NIH check: `release-please-action` is the upstream maintained tool from Google's open-source release-automation team; reimplementing it would be NIH.
