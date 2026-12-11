@@ -1,5 +1,9 @@
-# Phase 6 / CI-05 / CONTEXT D6 — Auto-merge Dependabot PRs once CI passes.
-# Pitfall #1: pull_request-triggered workflow must not request the id-token permission.
+# Approves Dependabot PRs and enables GitHub auto-merge on them. GitHub merges
+# the PR once the required status checks from branch protection pass, so this
+# job does not wait for CI itself. A job that waited with `gh pr checks --watch`
+# would also wait for its own check run and never finish.
+#
+# This workflow is pull_request-triggered and must not request id-token: write.
 name: dependabot-auto-merge
 
 on:
@@ -20,23 +24,14 @@ jobs:
     name: auto-merge (dependabot)
     if: github.actor == 'dependabot[bot]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
     permissions:
       contents: write          # for gh pr merge --squash --auto
       pull-requests: write     # for gh pr review --approve + gh pr merge --auto
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Wait for required CI checks
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        # gh pr checks --watch blocks until all required checks have completed.
-        # Required checks are configured via branch protection (Plan 06-10).
-        run: gh pr checks --watch --interval 30 "${PR_NUMBER}"
-
-      - name: Approve and squash-merge
+      # No checkout: gh resolves the repository from the PR URL, and the job
+      # runs no code from the PR.
+      - name: Approve and enable auto-merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
