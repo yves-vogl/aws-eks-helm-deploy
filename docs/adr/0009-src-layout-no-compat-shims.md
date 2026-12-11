@@ -10,7 +10,7 @@ informed: project contributors, package maintainers, v1 consumers
 
 ## Context and Problem Statement
 
-Phase 1 adopted the `src/aws_eks_helm_deploy/` layout for the v2 Python package. v1.x had no Python package — it was a shell pipe with a flat `pipe/` directory containing helper scripts. There is no v1 Python import path to preserve. However, we still face a packaging-layout choice for v2 itself: flat-layout (`aws_eks_helm_deploy/` at repo root) or src-layout (`src/aws_eks_helm_deploy/`). And we need to be explicit that the v1 `pipe/` directory's runtime behavior is NOT re-exported under any v2 import path.
+The project adopted the `src/aws_eks_helm_deploy/` layout for the v2 Python package. v1.x had no Python package — it was a shell pipe with a flat `pipe/` directory containing helper scripts. There is no v1 Python import path to preserve. However, we still face a packaging-layout choice for v2 itself: flat-layout (`aws_eks_helm_deploy/` at repo root) or src-layout (`src/aws_eks_helm_deploy/`). And we need to be explicit that the v1 `pipe/` directory's runtime behavior is NOT re-exported under any v2 import path.
 
 ## Decision Drivers
 
@@ -61,6 +61,6 @@ Chosen option: **"`src/`-layout, no compat shim"**, because the `src/` layout is
 
 ## More Information
 
-* Sources: [Phase 1 CONTEXT](https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/01-toolchain-spine/01-CONTEXT.md), REQUIREMENTS.md TOOL-02 (src-layout adopted), and the cross-reference to ADR-0002 (clean break).
-* Cross-references: ADR-0002 (clean break — this ADR is the package-level corollary), ADR-0004 (boto3-only — lives under `src/aws_eks_helm_deploy/eks/token.py`).
+* Sources: the PyPA packaging guide on src layout, and ADR-0002 (clean break).
+* Cross-references: ADR-0002 (clean break — this ADR is the package-level corollary), ADR-0004 (boto3-only — lives under `src/aws_eks_helm_deploy/aws/eks_token.py`).
 * NIH check: `src/` layout is the upstream PyPA-documented standard; this ADR adopts an established practice rather than inventing one.

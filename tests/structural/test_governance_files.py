@@ -278,20 +278,3 @@ def test_pr_template_mentions_digest_pin() -> None:
     assert "Pitfall #5" in content or "40-char" in content or "SHA digest" in content, (
         ".github/PULL_REQUEST_TEMPLATE.md must mention SHA digest pinning for workflow actions"
     )
-
-
-def test_pr_template_has_maintainer_checklist_for_v2_release_ceremony() -> None:
-    """Phase 7 / Plan 07-07 / D11: PR template surfaces the v2.0.0 maintainer checklist."""
-    text = PR_TEMPLATE.read_text()
-    assert "Maintainer manual steps after merge" in text, (
-        "Expected PR template to surface the v2.0.0 maintainer-checklist (D11)"
-    )
-    assert "git tag v2.0.0" in text, (
-        "PR template MUST include the `git tag v2.0.0 && git push --tags` command"
-    )
-    assert "mike set-default v2" in text, (
-        "PR template MUST reference the mike set-default v2 one-shot (Section 6)"
-    )
-    assert "Docker Hub README" in text, (
-        "PR template MUST reference the Docker Hub banner step (Section 9)"
-    )

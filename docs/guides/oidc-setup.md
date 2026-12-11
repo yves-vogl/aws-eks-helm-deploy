@@ -5,18 +5,15 @@ Bitbucket signs a short-lived JWT (the `BITBUCKET_STEP_OIDC_TOKEN`) once per ste
 exchanges it for AWS STS credentials via `AssumeRoleWithWebIdentity`, scoped to the role you
 configure on the AWS side.
 
-This guide covers the **two pieces you need to provision on AWS** before the pipe can use OIDC:
+This guide covers the two things to provision on AWS before the pipe can use OIDC:
 
 1. The **OIDC provider** — one per AWS account, registers Bitbucket as a trusted issuer.
 2. The **IAM role's trust policy** — the consumer-side gate that constrains which Bitbucket
    workspace + repository can assume the role.
 
-The pipe's runtime path (`src/aws_eks_helm_deploy/auth/oidc.py`) is the matching strategy that
-calls STS once the IAM role is in place.
-
-!!! tip "Already running v1.x with static keys?"
-    Jump to the [Migrating from static keys](#migrating-from-static-keys) section at the
-    bottom — same role concept, no keys to rotate, fewer secrets to store in Bitbucket.
+!!! tip "Already using static keys?"
+    See [Migrating from static keys](#migrating-from-static-keys) at the bottom. You need the
+    same kind of IAM role, but no access keys.
 
 ## Step 1 — Register the Bitbucket OIDC provider on AWS
 
@@ -55,7 +52,7 @@ aws iam create-open-id-connect-provider \
 ## Step 2 — IAM role trust policy
 
 1. Copy the JSON block below (or the Terraform snippet that follows).
-2. Replace the 5 placeholders with values from your AWS account + Bitbucket workspace:
+2. Replace the placeholders with values from your AWS account + Bitbucket workspace:
    - `<ACCOUNT_ID>` — your AWS 12-digit account ID.
    - `<WORKSPACE>` — your Bitbucket workspace slug (e.g. `mycompany`).
    - `<OIDC_AUDIENCE>` — the audience value from **Repository settings → Pipelines → OpenID
@@ -114,10 +111,9 @@ resource "aws_iam_role" "deploy" {
   })
 }
 
-# Attach whatever managed/inline policies your deploy needs — typically EKS access entries
-# and any `aws-auth` group mappings the chart references. The pipe itself only needs to call
-# `eks:DescribeCluster` (token generation) plus whatever Kubernetes API access the Helm
-# release requires (gated via EKS access entries or the legacy aws-auth ConfigMap).
+# Attach the policies your deploy needs. The pipe calls `eks:DescribeCluster`; Kubernetes
+# API access for the Helm release is granted through EKS access entries (or the legacy
+# aws-auth ConfigMap) for this role.
 ```
 
 ## Why `StringLike` (not `StringEquals`) for `sub`
@@ -140,7 +136,7 @@ With the role provisioned, the `bitbucket-pipelines.yml` step looks like:
     deployment: production
     oidc: true                                       # Bitbucket emits BITBUCKET_STEP_OIDC_TOKEN
     script:
-      - pipe: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2
+      - pipe: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:3
         variables:
           OIDC_AUDIENCE: $OIDC_AUDIENCE              # ari:cloud:bitbucket::workspace/<UUID>
           ROLE_ARN: $DEPLOY_ROLE_ARN
@@ -161,7 +157,7 @@ overrides clean.
 
 ## Migrating from static keys
 
-If you're on v1.x today with `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` in repo variables:
+If you use `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` in repo variables:
 
 1. Stand up the OIDC provider (Step 1) and the IAM role with the trust policy (Step 2). Give
    the role **the same managed/inline policies** that the IAM user behind your access keys had.
@@ -176,9 +172,9 @@ If you're on v1.x today with `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` in re
 
 ## Reference
 
-- The pipe does NOT re-validate the JWT — STS validates the `aud` claim against the
+- The pipe does not validate the JWT itself. STS checks the `aud` claim against the
   trust-policy condition above.
-- The `Principal.Federated` URL is the OIDC provider ARN; the OIDC provider itself must be
-  created once per AWS account (Step 1 above).
+- `Principal.Federated` is the OIDC provider ARN. The provider is created once per AWS
+  account (Step 1).
 - Source: `src/aws_eks_helm_deploy/auth/oidc.py` (`OidcWebIdentityStrategy`).
 - ADR: [`0006-oidc-default-precedence.md`](../adr/0006-oidc-default-precedence.md).

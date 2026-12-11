@@ -14,11 +14,11 @@ v1 bundled `awscli` in the runtime image solely so it could call `aws eks get-to
 
 ## Decision Drivers
 
-* Image size budget (IMAGE-06 — sub-200 MB target).
+* Image size budget (sub-200 MB target).
 * Cold start time on EKS-deploy invocations.
 * Supply-chain narrowing — fewer transitive deps means fewer CVE-update obligations.
 * No behavioral difference for consumers — the produced token is byte-identical to `aws eks get-token`'s output.
-* Stays inside the D6 subprocess invariant — token generation runs as pure Python with boto3, no `subprocess.run("aws", ...)`.
+* Keeps subprocess use confined to the helm and cosign call sites — token generation runs as pure Python with boto3, no `subprocess.run("aws", ...)`.
 
 ## Considered Options
 
@@ -28,12 +28,12 @@ v1 bundled `awscli` in the runtime image solely so it could call `aws eks get-to
 
 ## Decision Outcome
 
-Chosen option: **"`boto3`-only"**, because the IAM-authenticator spec is small enough that re-implementing it in Python against `boto3.client('sts').generate_presigned_url('get_caller_identity')` is faster, smaller, and produces byte-identical output to `aws eks get-token`. The implementation lives at `src/aws_eks_helm_deploy/eks/token.py` and is covered by acceptance tests that compare the generated token to a known-good fixture.
+Chosen option: **"`boto3`-only"**, because the IAM-authenticator spec is small enough that re-implementing it in Python against `boto3.client('sts').generate_presigned_url('get_caller_identity')` is faster, smaller, and produces byte-identical output to `aws eks get-token`. The implementation lives at `src/aws_eks_helm_deploy/aws/eks_token.py` and is covered by acceptance tests that compare the generated token to a known-good fixture.
 
 ### Consequences
 
 * Good, because image weight drops by ~120 MB (awscli + its dependency tree).
-* Good, because no `subprocess` invocation for the auth path — stays inside the D6 invariant.
+* Good, because no `subprocess` invocation for the auth path — keeps subprocess use confined to helm and cosign.
 * Good, because boto3 was already a runtime dependency for every other AWS call; no new dependency surface added.
 * Bad, because if AWS ever changes the IAM-authenticator token format (extremely unlikely — it is a documented k8s-aws-v1 protocol), we maintain the code instead of awscli's maintainers.
 * Bad, because users debugging the auth path lose the familiar `aws eks get-token` CLI as a comparison reference (mitigated by the acceptance test that compares both outputs).
@@ -45,7 +45,7 @@ Chosen option: **"`boto3`-only"**, because the IAM-authenticator spec is small e
 * Good, because zero re-implementation cost.
 * Bad, because ~120 MB image weight purely for one CLI call.
 * Bad, because broad transitive dependency tree to keep CVE-current.
-* Bad, because requires `subprocess` call to `aws`, contradicting the D6 invariant we are otherwise enforcing in v2.
+* Bad, because requires `subprocess` call to `aws`, contradicting the rule that only helm and cosign are spawned as subprocesses.
 
 ### `boto3`-only
 
@@ -63,6 +63,6 @@ Chosen option: **"`boto3`-only"**, because the IAM-authenticator spec is small e
 
 ## More Information
 
-* Sources: [Phase 2 CONTEXT](https://github.com/yves-vogl/aws-eks-helm-deploy/blob/main/.planning/phases/02-aws-layer-auth-foundation/02-CONTEXT.md), REQUIREMENTS.md AUTH-07 (boto3-only EKS token), IMAGE-06 (image weight budget).
-* Cross-references: ADR-0009 (src-layout — `eks/token.py` lives under `src/`).
+* Sources: the implementation in `src/aws_eks_helm_deploy/aws/eks_token.py` and its unit tests.
+* Cross-references: ADR-0009 (src-layout — `aws/eks_token.py` lives under `src/`).
 * NIH check: the IAM-authenticator protocol is a public, stable AWS spec; the Python implementation uses upstream `boto3` for the actual STS presigning. We are not inventing an auth scheme; we are using a 40-line adapter over an upstream library. Re-bundling awscli purely to avoid writing those 40 lines is the inverse anti-pattern.
