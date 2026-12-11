@@ -199,7 +199,7 @@ class DiffAction:
                     cluster=cluster_name,
                     token=s.bitbucket_token.get_secret_value(),
                 )
-            except Exception:  # noqa: BLE001, RUF100 -- ruff 0.15 flags logged exc_info; 0.16 does not
+            except Exception:
                 # PR-comment posting is observability, NOT critical path (D3).
                 # post_diff_comment is designed to never raise; this guard is defensive.
                 logger.warning("bitbucket.pr_comment.unexpected_exception", exc_info=True)
