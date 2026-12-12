@@ -162,7 +162,7 @@ acceptance = [
 dev = [
     { name = "boto3-stubs", extras = ["eks", "sts"] },
     { name = "check-jsonschema", specifier = "==0.38.2" },
-    { name = "coverage", extras = ["toml"], specifier = "~=7.16" },
+    { name = "coverage", extras = ["toml"], specifier = "~=7.18" },
     { name = "moto", extras = ["eks", "sts"], specifier = "~=5.2" },
     { name = "mypy", specifier = "~=2.4" },
     { name = "pip-audit", specifier = "~=2.10" },
