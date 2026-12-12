@@ -66,7 +66,8 @@ def generate_eks_token(
 
     Raises:
         EksTokenError: If botocore raises ClientError (e.g. invalid credentials,
-            STS service errors) or NoCredentialsError (session misconfiguration).
+            STS service errors), NoCredentialsError (session misconfiguration) or
+            any other BotoCoreError (e.g. PartialCredentialsError).
     """
     # botocore resolves the regional STS endpoint from the session region
     # (sts_regional_endpoints defaults to "regional"), including other partitions.
@@ -134,6 +135,10 @@ def generate_eks_token(
         raise EksTokenError(f"EKS token generation failed [{code}]: {message}") from exc
     except botocore.exceptions.NoCredentialsError as exc:
         raise EksTokenError("No AWS credentials available for EKS token generation") from exc
+    except botocore.exceptions.BotoCoreError as exc:
+        # Other botocore failures while presigning (partial credentials, credential
+        # provider errors). botocore messages never contain credential values.
+        raise EksTokenError(f"EKS token generation failed ({type(exc).__name__}): {exc}") from exc
 
     encoded = base64.urlsafe_b64encode(url.encode("utf-8")).decode("utf-8").rstrip("=")
     return TOKEN_PREFIX + encoded

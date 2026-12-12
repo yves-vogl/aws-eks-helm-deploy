@@ -95,15 +95,16 @@ class DiffAction:
         # Step 3: boto3 session
         session = boto3.session.Session(region_name=s.aws_region, **creds.to_boto3_kwargs())  # type: ignore[arg-type]
 
-        # Steps 4+5: EKS cluster metadata + bearer token (SKIPPED when kubeconfig_override set)
+        # Step 4: EKS cluster metadata (SKIPPED when kubeconfig_override set).
+        # The bearer token is NOT generated here: it is valid for 15 minutes from
+        # generation, so it is created right before the kubeconfig is written (step 8).
         if self._kubeconfig_override is None:
             cluster = get_cluster_access(session, s.cluster_name, s.aws_region)
-            token = generate_eks_token(session, s.cluster_name, s.aws_region)
 
-        # Step 6: chart source factory
+        # Step 5: chart source factory
         chart_source = select_chart_source(s)
 
-        # Step 7: Bitbucket metadata args (opt-in; None/False = skip).
+        # Step 6: Bitbucket metadata args (opt-in; None/False = skip).
         # Routed through --set-json (set_json_args) to preserve curly braces
         # in BITBUCKET_STEP_TRIGGERER_UUID — see actions.upgrade for the
         # full rationale.
@@ -114,7 +115,7 @@ class DiffAction:
         )
         set_args = s.set_values
 
-        # Step 8: chart resolve + kubeconfig write + helm diff (read-only)
+        # Step 7: chart resolve + token + kubeconfig write + helm diff (read-only)
         start = time.monotonic()
         with chart_source.resolve() as resolved:
             if self._kubeconfig_override is not None:
@@ -130,6 +131,10 @@ class DiffAction:
                 )
                 cluster_name = s.cluster_name
             else:
+                # Chart work is done at this point. Generate the EKS token as late as
+                # possible so the 15 minute validity window covers the helm run, not the
+                # chart pull.
+                token = generate_eks_token(session, s.cluster_name, s.aws_region)
                 try:
                     with write_kubeconfig(cluster, token) as kubeconfig_path:
                         client = HelmClient(kubeconfig_path)
@@ -147,7 +152,7 @@ class DiffAction:
                 cluster_name = cluster.name
             duration_ms = int((time.monotonic() - start) * 1000)
 
-            # Step 9: emit redacted diff + structlog (diff_text is already redacted)
+            # Step 8: emit redacted diff + structlog (diff_text is already redacted)
             header = f"helm diff complete for release {s.release_name} on cluster {cluster_name}"
             logger.info(
                 "diff complete",

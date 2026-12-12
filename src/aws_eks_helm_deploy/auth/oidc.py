@@ -92,7 +92,9 @@ class OidcWebIdentityStrategy:
         Raises:
             AuthenticationError: STS returned a ``ClientError`` (e.g. ``InvalidIdentityToken``,
                 ``AccessDenied``). Exit code 2. The AWS error code and message are embedded
-                in the exception message for operator diagnostics.
+                in the exception message for operator diagnostics. Any other botocore
+                failure (``BotoCoreError``: unreachable endpoint, timeout, ...) is mapped
+                to the same exception.
         """
         session = boto3.session.Session(region_name=self._region)
         sts = session.client(
@@ -117,6 +119,12 @@ class OidcWebIdentityStrategy:
             message = exc.response["Error"]["Message"]
             raise AuthenticationError(
                 f"STS AssumeRoleWithWebIdentity failed [{code}]: {message}"
+            ) from exc
+        except botocore.exceptions.BotoCoreError as exc:
+            # Connection, DNS, TLS and timeout failures. botocore messages carry the
+            # endpoint and the failure reason only, never the web-identity token.
+            raise AuthenticationError(
+                f"STS AssumeRoleWithWebIdentity failed ({type(exc).__name__}): {exc}"
             ) from exc
 
         creds: CredentialsTypeDef = response["Credentials"]

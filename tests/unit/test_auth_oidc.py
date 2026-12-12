@@ -15,7 +15,12 @@ import dataclasses
 import datetime
 
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+)
 from moto import mock_aws
 from pytest_mock import MockerFixture
 
@@ -237,6 +242,36 @@ def test_get_credentials_client_error_raises_authentication_error(
     assert exc_info.value.exit_code == 2
     assert "InvalidIdentityToken" in str(exc_info.value)
     assert "Token is expired" in str(exc_info.value)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "error",
+    [
+        EndpointConnectionError(endpoint_url="https://sts.eu-central-1.amazonaws.com"),
+        ConnectTimeoutError(endpoint_url="https://sts.eu-central-1.amazonaws.com"),
+    ],
+    ids=["endpoint-connection", "connect-timeout"],
+)
+def test_get_credentials_botocore_error_raises_authentication_error(
+    mocker: MockerFixture, error: BotoCoreError
+) -> None:
+    """Non-ClientError botocore failures map to AuthenticationError (exit 2), token not leaked."""
+    mock_sts = mocker.MagicMock()
+    mock_sts.assume_role_with_web_identity.side_effect = error
+    mock_session = mocker.MagicMock()
+    mock_session.client.return_value = mock_sts
+    mocker.patch("boto3.session.Session", return_value=mock_session)
+
+    strategy = _make_strategy(oidc_token="secret.jwt.value")
+
+    with pytest.raises(AuthenticationError) as exc_info:
+        strategy.get_credentials()  # type: ignore[attr-defined]
+
+    assert exc_info.value.exit_code == 2
+    assert type(error).__name__ in str(exc_info.value)
+    assert "secret.jwt.value" not in str(exc_info.value)
+    assert exc_info.value.__cause__ is error
 
 
 # ---------------------------------------------------------------------------

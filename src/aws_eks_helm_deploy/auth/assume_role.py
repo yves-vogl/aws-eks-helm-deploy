@@ -82,7 +82,8 @@ class AssumeRoleStrategy:
 
         Raises:
             AuthenticationError: STS returned a ClientError (e.g. AccessDenied,
-                InvalidClientTokenId). Exit code 2.
+                InvalidClientTokenId), or another botocore failure occurred (unreachable
+                endpoint, timeout, partial credentials). Exit code 2.
             ConfigurationError: No AWS credentials available to sign the STS call.
                 Exit code 1.
         """
@@ -116,6 +117,12 @@ class AssumeRoleStrategy:
             raise AuthenticationError(f"STS AssumeRole failed [{code}]: {message}") from exc
         except botocore.exceptions.NoCredentialsError as exc:
             raise ConfigurationError("No AWS credentials found for STS AssumeRole") from exc
+        except botocore.exceptions.BotoCoreError as exc:
+            # Connection, DNS, TLS, timeout and partial-credential failures. botocore
+            # messages carry the endpoint and the failure reason, never credential values.
+            raise AuthenticationError(
+                f"STS AssumeRole failed ({type(exc).__name__}): {exc}"
+            ) from exc
 
         creds: CredentialsTypeDef = response["Credentials"]
         return AwsCredentials(
