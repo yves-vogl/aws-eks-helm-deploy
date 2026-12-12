@@ -76,7 +76,7 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 | `VALUES` | empty | Comma-separated values files, passed as `--values`. |
 | `CREATE_NAMESPACE` | `false` | Adds `--create-namespace` to `helm upgrade`. |
 | `WAIT` | `false` | Adds `--wait` to `helm upgrade` and to `helm rollback`. |
-| `TIMEOUT` | `600s` | Passed to helm as `--timeout`, which helm applies to each operation (each wait, each hook, the rollback), so a run can take longer in total. The pipe stops helm with SIGTERM only after `2 * TIMEOUT + 60` seconds. Hours, minutes and seconds only, such as `600s`, `10m` or `1h30m`. |
+| `TIMEOUT` | `600s` | Passed to helm as `--timeout`, which helm applies to each operation (each wait, each hook, the rollback), so a run can take longer in total. The EKS token is valid for 15 minutes after it is generated (right after the chart is pulled), so the helm run including `--wait` must finish within that time; longer runs fail with 401 (see [issue #155](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/155)). The pipe stops helm with SIGTERM only after `2 * TIMEOUT + 60` seconds. Hours, minutes and seconds only, such as `600s`, `10m` or `1h30m`. |
 | `HISTORY_MAX` | unset | Passed as `--history-max`; `0` means unlimited. Omitted when unset. |
 | `SAFE_UPGRADE` | `false` | Adds `--wait --rollback-on-failure --description pipe:safe-upgrade`. |
 | `REVISION` | none | Required for `ACTION=rollback`; must be 1 or higher. |

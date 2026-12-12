@@ -1011,3 +1011,56 @@ def test_bitbucket_values_regex_does_not_match_comment() -> None:
 def test_bitbucket_values_regex_does_not_match_partial_key() -> None:
     """BITBUCKET_VALUES_REGEX does NOT match `not-bitbucket:` (partial key)."""
     assert BITBUCKET_VALUES_REGEX.search("not-bitbucket:\n  foo: bar\n") is None
+
+
+@pytest.mark.unit
+def test_upgrade_action_generates_token_after_chart_resolve_and_before_kubeconfig(
+    mocker: MockerFixture,
+) -> None:
+    """The EKS token is generated after chart resolve and right before the kubeconfig write."""
+    mocks = _patch_all_happy(mocker)
+    calls: list[str] = []
+
+    @contextmanager
+    def _recording_resolve() -> Any:
+        calls.append("resolve_enter")
+        yield _resolved_chart()
+
+    @contextmanager
+    def _recording_kubeconfig(*_args: Any, **_kwargs: Any) -> Any:
+        calls.append("write_kubeconfig")
+        yield pathlib.Path("/tmp/test-kubeconfig.yaml")
+
+    def _recording_token(*_args: Any, **_kwargs: Any) -> str:
+        calls.append("generate_eks_token")
+        return "k8s-aws-v1.test-token"
+
+    mocks["select_chart_source"].return_value = MagicMock(
+        spec=ChartSource, resolve=_recording_resolve
+    )
+    mocks["generate_eks_token"].side_effect = _recording_token
+    mocks["write_kubeconfig"].side_effect = _recording_kubeconfig
+
+    UpgradeAction(_make_settings()).run(mocker.MagicMock())
+
+    assert calls == ["resolve_enter", "generate_eks_token", "write_kubeconfig"]
+
+
+@pytest.mark.unit
+def test_upgrade_action_skips_token_when_chart_resolution_fails(mocker: MockerFixture) -> None:
+    """A chart failure happens before any token is generated."""
+    mocks = _patch_all_happy(mocker)
+
+    @contextmanager
+    def _raising_resolve() -> Any:
+        raise ChartResolutionError("chart not found")
+        yield  # pragma: no cover
+
+    mocks["select_chart_source"].return_value = MagicMock(
+        spec=ChartSource, resolve=_raising_resolve
+    )
+
+    with pytest.raises(ChartResolutionError):
+        UpgradeAction(_make_settings()).run(mocker.MagicMock())
+
+    mocks["generate_eks_token"].assert_not_called()

@@ -128,3 +128,112 @@ def test_select_chart_source_routes_oci_prefix_to_oci_chart() -> None:
     assert source._registry_password.get_secret_value() == "hunter2"
     assert source._verify_identity == "alice@example.com"
     assert source._verify_oidc_issuer == "https://accounts.example.com"
+
+
+# ---------------------------------------------------------------------------
+# repo:// alias, chart name and REPO_URL validation
+# ---------------------------------------------------------------------------
+
+_GOOD_URL = "https://charts.example.com/stable"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("alias", ["bit nami", "-bitnami", ".hidden", "bit;nami", "b$ami", "ü"])
+def test_select_chart_source_repo_invalid_alias_raises_config_error(alias: str) -> None:
+    """A repo alias outside letters, digits, '.', '_' and '-' is rejected."""
+    s = _make_settings(chart=f"repo://{alias}/redis", repo_url=_GOOD_URL)
+
+    with pytest.raises(ConfigurationError) as exc_info:
+        select_chart_source(s)
+
+    assert "repository alias" in str(exc_info.value)
+    assert exc_info.value.exit_code == 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("chart_name", ["a/b", "..", "-redis", "re dis", "redis;rm", "../x"])
+def test_select_chart_source_repo_invalid_chart_name_raises_config_error(chart_name: str) -> None:
+    """A chart name outside letters, digits, '.', '_' and '-' is rejected."""
+    s = _make_settings(chart=f"repo://bitnami/{chart_name}", repo_url=_GOOD_URL)
+
+    with pytest.raises(ConfigurationError) as exc_info:
+        select_chart_source(s)
+
+    assert "chart name" in str(exc_info.value)
+    assert exc_info.value.exit_code == 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("alias", "chart_name"),
+    [("my_repo.v2", "Redis-HA"), ("1repo", "chart_1.x"), ("a", "b")],
+)
+def test_select_chart_source_repo_accepts_conservative_names(alias: str, chart_name: str) -> None:
+    """Names made of letters, digits, '.', '_' and '-' are accepted."""
+    s = _make_settings(chart=f"repo://{alias}/{chart_name}", repo_url=_GOOD_URL)
+
+    source = select_chart_source(s)
+
+    assert source._name == alias  # type: ignore[attr-defined]
+    assert source._chart == chart_name  # type: ignore[attr-defined]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "url", ["ftp://charts.example.com", "file:///tmp/repo", "charts.example.com"]
+)
+def test_select_chart_source_repo_url_bad_scheme_raises_config_error(url: str) -> None:
+    """REPO_URL must use https or http."""
+    s = _make_settings(chart="repo://bitnami/redis", repo_url=url)
+
+    with pytest.raises(ConfigurationError) as exc_info:
+        select_chart_source(s)
+
+    assert "https or http" in str(exc_info.value)
+    assert exc_info.value.exit_code == 1
+
+
+@pytest.mark.unit
+def test_select_chart_source_repo_url_oci_points_to_chart_oci() -> None:
+    """REPO_URL=oci://... is rejected with a hint to use CHART=oci://."""
+    s = _make_settings(chart="repo://bitnami/redis", repo_url="oci://ghcr.io/org/charts")
+
+    with pytest.raises(ConfigurationError) as exc_info:
+        select_chart_source(s)
+
+    assert "CHART=oci://" in str(exc_info.value)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("url", ["https://", "https:///path", "https://user:s3cret@/path"])
+def test_select_chart_source_repo_url_missing_host_raises_config_error(url: str) -> None:
+    """REPO_URL without a host is rejected and its message carries no userinfo."""
+    s = _make_settings(chart="repo://bitnami/redis", repo_url=url)
+
+    with pytest.raises(ConfigurationError) as exc_info:
+        select_chart_source(s)
+
+    assert "must include a host" in str(exc_info.value)
+    assert "s3cret" not in str(exc_info.value)
+
+
+@pytest.mark.unit
+def test_select_chart_source_repo_url_unparseable_does_not_echo_value() -> None:
+    """A URL urllib cannot parse gives a fixed message that does not echo the value."""
+    s = _make_settings(chart="repo://bitnami/redis", repo_url="https://user:s3cret@[::1/x")
+
+    with pytest.raises(ConfigurationError) as exc_info:
+        select_chart_source(s)
+
+    assert "not a valid URL" in str(exc_info.value)
+    assert "s3cret" not in str(exc_info.value)
+
+
+@pytest.mark.unit
+def test_select_chart_source_repo_url_with_userinfo_is_accepted() -> None:
+    """REPO_URL userinfo is accepted (private repos); it is only kept out of messages."""
+    s = _make_settings(chart="repo://bitnami/redis", repo_url="https://u:p@charts.example.com/x")
+
+    source = select_chart_source(s)
+
+    assert source._repo_url == "https://u:p@charts.example.com/x"  # type: ignore[attr-defined]

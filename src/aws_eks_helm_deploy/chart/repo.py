@@ -20,17 +20,72 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import shutil
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from urllib.parse import urlsplit
 
 from aws_eks_helm_deploy.chart.base import ResolvedChart
 from aws_eks_helm_deploy.chart.local import _parse_chart_yaml
-from aws_eks_helm_deploy.errors import ChartResolutionError
+from aws_eks_helm_deploy.errors import ChartResolutionError, ConfigurationError
 from aws_eks_helm_deploy.helm.client import HelmClient
 
-__all__: list[str] = ["RepoChart"]
+__all__: list[str] = ["RepoChart", "redact_url"]
+
+# Conservative allow-list for the repo alias and the chart name. Helm itself only rejects
+# a "/" in the alias (helm repo add) and path separators or "."/".." in the chart name, so
+# this is a subset of what Helm accepts. The leading letter or digit keeps a value from
+# being parsed as a helm flag or a relative path.
+_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def redact_url(url: str) -> str:
+    """Return ``url`` without userinfo (``user:password@``) so it is safe to log or print.
+
+    Uses ``urllib.parse`` only. A value that cannot be parsed as a URL is replaced by a
+    fixed placeholder instead of being echoed.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "<unparseable URL>"
+    if "@" not in parts.netloc:
+        return url
+    return parts._replace(netloc=parts.netloc.rpartition("@")[2]).geturl()
+
+
+def _validate_name(value: str, what: str) -> None:
+    """Raise ConfigurationError unless ``value`` matches the conservative name pattern."""
+    if _NAME_PATTERN.fullmatch(value) is None:
+        raise ConfigurationError(
+            f"CHART=repo:// {what} {value!r} is invalid: use letters, digits, '.', '_' and '-', "
+            "starting with a letter or digit"
+        )
+
+
+def _validate_repo_url(repo_url: str) -> None:
+    """Raise ConfigurationError unless ``repo_url`` is an http(s) URL with a host.
+
+    Error messages never contain URL userinfo.
+    """
+    try:
+        parts = urlsplit(repo_url)
+        host = parts.hostname
+    except ValueError:
+        raise ConfigurationError("REPO_URL is not a valid URL") from None
+    scheme = parts.scheme.lower()
+    if scheme == "oci":
+        raise ConfigurationError(
+            "REPO_URL does not support oci:// URLs; use CHART=oci://<registry>/<chart> instead"
+        )
+    if scheme not in ("https", "http"):
+        raise ConfigurationError(
+            f"REPO_URL must use the https or http scheme (got {scheme or 'no scheme'!r})"
+        )
+    if not host:
+        raise ConfigurationError(f"REPO_URL must include a host: {redact_url(repo_url)}")
 
 
 class RepoChart:
@@ -43,8 +98,9 @@ class RepoChart:
         name: Helm repository alias (e.g. ``"bitnami"``). Used in
             ``helm repo add <name> <url>`` and ``helm pull <name>/<chart>``.
         chart: Chart name within the repository (e.g. ``"redis"``).
-        repo_url: HTTPS URL of the helm repository index
-            (e.g. ``"https://charts.bitnami.com/bitnami"``).
+        repo_url: HTTPS (or HTTP) URL of the helm repository index
+            (e.g. ``"https://charts.bitnami.com/bitnami"``). Any userinfo is passed to
+            helm but removed from every message this class raises.
         version: Chart version pin (e.g. ``"18.5.0"``), or ``None`` to pull
             the latest version available.
     """
@@ -56,10 +112,22 @@ class RepoChart:
         repo_url: str,
         version: str | None = None,
     ) -> None:
+        _validate_name(name, "repository alias")
+        _validate_name(chart, "chart name")
+        _validate_repo_url(repo_url)
         self._name = name
         self._chart = chart
         self._repo_url = repo_url
         self._version = version
+
+    def _scrub(self, message: str) -> str:
+        """Replace the raw repo URL and its userinfo in ``message`` with the redacted form."""
+        safe_url = redact_url(self._repo_url)
+        scrubbed = message.replace(self._repo_url, safe_url)
+        userinfo = urlsplit(self._repo_url).netloc.rpartition("@")[0]
+        if userinfo:
+            scrubbed = scrubbed.replace(userinfo, "***")
+        return scrubbed
 
     @contextmanager
     def resolve(self) -> Iterator[ResolvedChart]:
@@ -80,6 +148,8 @@ class RepoChart:
              both normal exit AND exception.
 
         Raises:
+            ConfigurationError: If the alias, chart name or REPO_URL is invalid
+                (raised by the constructor, before any helm call).
             ChartResolutionError: If helm commands fail, or the unpacked
                 directory contains anything other than exactly one chart dir.
         """
@@ -98,13 +168,18 @@ class RepoChart:
             # The placeholder path is never created or read by repo_add/update/pull_repo.
             helm_client = HelmClient(kubeconfig_path=tmpdir / "unused-kubeconfig.yaml")
 
-            # 1. helm repo add <name> <repo_url>
-            helm_client.repo_add(self._name, self._repo_url, env)
-            # 2. helm repo update <name>
-            helm_client.repo_update(self._name, env)
-            # 3. helm pull <name>/<chart> --destination <tmp> --untar --untar-dir <tmp/unpacked>
-            repo_chart = f"{self._name}/{self._chart}"
-            helm_client.pull_repo(repo_chart, tmpdir, unpack_dir, self._version, env)
+            try:
+                # 1. helm repo add <name> <repo_url>
+                helm_client.repo_add(self._name, self._repo_url, env)
+                # 2. helm repo update <name>
+                helm_client.repo_update(self._name, env)
+                # 3. helm pull <name>/<chart> --destination <tmp> --untar --untar-dir <tmp/unpacked>
+                repo_chart = f"{self._name}/{self._chart}"
+                helm_client.pull_repo(repo_chart, tmpdir, unpack_dir, self._version, env)
+            except ChartResolutionError as exc:
+                # helm may echo the repository URL (including userinfo) in its stderr.
+                # "from None" keeps the unscrubbed original out of the exception chain.
+                raise ChartResolutionError(self._scrub(str(exc))) from None
 
             # 4. Single-subdir discovery — chart name from Chart.yaml,
             # NOT the tgz filename or repo ref path component.

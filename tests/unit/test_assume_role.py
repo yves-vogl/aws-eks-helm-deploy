@@ -166,6 +166,35 @@ def test_assume_role_no_credentials_error_raises_configuration_error(
     assert exc_info.value.exit_code == 1
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "error",
+    [
+        botocore.exceptions.EndpointConnectionError(
+            endpoint_url="https://sts.eu-central-1.amazonaws.com"
+        ),
+        botocore.exceptions.PartialCredentialsError(provider="env", cred_var="SECRET"),
+    ],
+    ids=["endpoint-connection", "partial-credentials"],
+)
+def test_assume_role_botocore_error_raises_authentication_error(
+    mocker: pytest.fixture,  # type: ignore[type-arg]
+    error: botocore.exceptions.BotoCoreError,
+) -> None:
+    """Non-ClientError botocore failures map to AuthenticationError (exit 2), no secrets."""
+    mock_sts = MagicMock()
+    mock_sts.assume_role.side_effect = error
+    mocker.patch.object(boto3.session.Session, "client", return_value=mock_sts)
+
+    with pytest.raises(AuthenticationError) as exc_info:
+        _make_strategy().get_credentials()
+
+    assert exc_info.value.exit_code == 2
+    assert type(error).__name__ in str(exc_info.value)
+    assert _SECRET_KEY not in str(exc_info.value)
+    assert exc_info.value.__cause__ is error
+
+
 # ---------------------------------------------------------------------------
 # Pattern 2 tests — @mock_aws + mocker.patch.object / spy
 # ---------------------------------------------------------------------------

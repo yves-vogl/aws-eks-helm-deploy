@@ -41,6 +41,8 @@ def select_chart_source(settings: Settings) -> ChartSource:
             raise ConfigurationError("CHART=repo:// must be 'repo://<repo-name>/<chart>'")
         if not settings.repo_url:
             raise ConfigurationError("CHART=repo://… requires REPO_URL")
+        # Alias, chart name and REPO_URL are validated by RepoChart; its error messages
+        # never contain URL userinfo.
         return _build_repo_chart(
             name=name,
             chart_name=chart_name,
