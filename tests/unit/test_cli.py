@@ -322,7 +322,7 @@ def test_cli_dispatches_action_diff_to_diff_action(
 
     from aws_eks_helm_deploy.cli import main
 
-    with mocker.patch(
+    mocker.patch(
         "aws_eks_helm_deploy.cli.Settings",
         return_value=mocker.MagicMock(
             action="diff",
@@ -330,8 +330,8 @@ def test_cli_dispatches_action_diff_to_diff_action(
             log_format="human",
             debug=False,
         ),
-    ):
-        result = main()
+    )
+    result = main()
 
     assert result == 0
     mock_diff_cls.assert_called_once()
@@ -351,7 +351,7 @@ def test_cli_dispatches_action_upgrade_with_dry_run_true_to_diff_action(
 
     from aws_eks_helm_deploy.cli import main
 
-    with mocker.patch(
+    mocker.patch(
         "aws_eks_helm_deploy.cli.Settings",
         return_value=mocker.MagicMock(
             action="upgrade",
@@ -359,8 +359,8 @@ def test_cli_dispatches_action_upgrade_with_dry_run_true_to_diff_action(
             log_format="human",
             debug=False,
         ),
-    ):
-        result = main()
+    )
+    result = main()
 
     assert result == 0
     mock_diff_cls.assert_called_once()
@@ -379,7 +379,7 @@ def test_cli_dispatches_action_upgrade_with_dry_run_false_to_upgrade_action(
 
     from aws_eks_helm_deploy.cli import main
 
-    with mocker.patch(
+    mocker.patch(
         "aws_eks_helm_deploy.cli.Settings",
         return_value=mocker.MagicMock(
             action="upgrade",
@@ -387,8 +387,8 @@ def test_cli_dispatches_action_upgrade_with_dry_run_false_to_upgrade_action(
             log_format="human",
             debug=False,
         ),
-    ):
-        result = main()
+    )
+    result = main()
 
     assert result == 0
     mock_upgrade_cls.assert_called_once()
@@ -432,7 +432,7 @@ def test_cli_dispatches_action_rollback_to_rollback_action(
 
     from aws_eks_helm_deploy.cli import main
 
-    with mocker.patch(
+    mocker.patch(
         "aws_eks_helm_deploy.cli.Settings",
         return_value=mocker.MagicMock(
             action="rollback",
@@ -440,8 +440,8 @@ def test_cli_dispatches_action_rollback_to_rollback_action(
             log_format="human",
             debug=False,
         ),
-    ):
-        result = main()
+    )
+    result = main()
 
     assert result == 0
     mock_rollback_cls.assert_called_once()
@@ -451,31 +451,46 @@ def test_cli_dispatches_action_rollback_to_rollback_action(
 
 
 @pytest.mark.unit
-def test_cli_action_rollback_with_dry_run_true_still_uses_rollback_action(
-    _fake_strategy: object, mocker: MockerFixture
+def test_cli_reports_cause_of_set_parse_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """ACTION=rollback + DRY_RUN=true still routes to RollbackAction (R7 only affects upgrade)."""
-    mocker.patch("aws_eks_helm_deploy.cli.PipeIO")
-    mock_rollback_cls = mocker.patch("aws_eks_helm_deploy.cli.RollbackAction")
-    mock_rollback_cls.return_value.run.return_value = 0
-    mock_diff_cls = mocker.patch("aws_eks_helm_deploy.cli.DiffAction")
+    """A SET parse error reaches stderr with its actionable cause and exits 1."""
+    monkeypatch.setenv("SET", "db.password=s3cr3t,hosts={a,b")
 
     from aws_eks_helm_deploy.cli import main
 
-    with mocker.patch(
-        "aws_eks_helm_deploy.cli.Settings",
-        return_value=mocker.MagicMock(
-            action="rollback",
-            dry_run=True,
-            log_format="human",
-            debug=False,
-        ),
-    ):
-        result = main()
+    assert main() == 1
+    err = capsys.readouterr().err
+    assert "SET has unbalanced braces" in err
+    assert "s3cr3t" not in err
 
-    assert result == 0
-    mock_rollback_cls.assert_called_once()
-    mock_diff_cls.assert_not_called()
+
+@pytest.mark.unit
+def test_cli_rejects_dry_run_with_rollback(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mocker: MockerFixture,
+) -> None:
+    """ACTION=rollback + DRY_RUN=true is a configuration error: exit 1, nothing is run."""
+    monkeypatch.setenv("ACTION", "rollback")
+    monkeypatch.setenv("DRY_RUN", "true")
+    monkeypatch.setenv("SET", "db.password=s3cr3t")
+    mock_rollback_cls = mocker.patch("aws_eks_helm_deploy.cli.RollbackAction")
+    mock_select = mocker.patch("aws_eks_helm_deploy.cli.select_strategy")
+
+    from aws_eks_helm_deploy.cli import main
+
+    result = main()
+
+    assert result == 1
+    err = capsys.readouterr().err
+    assert "DRY_RUN is not supported with ACTION=rollback" in err
+    # pydantic's input dump would echo the environment, SET values included.
+    assert "s3cr3t" not in err
+    assert "input_value" not in err
+    mock_rollback_cls.assert_not_called()
+    mock_rollback_cls.return_value.run.assert_not_called()
+    mock_select.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
