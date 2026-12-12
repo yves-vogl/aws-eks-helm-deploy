@@ -221,3 +221,17 @@ def test_no_credentials_error_raises_eks_token_error(mocker: MockerFixture) -> N
         generate_eks_token(session, _CLUSTER, _REGION)
     assert exc_info.value.exit_code == 3
     assert isinstance(exc_info.value, PipeError)
+
+
+@pytest.mark.unit
+@mock_aws
+def test_other_botocore_error_raises_eks_token_error(mocker: MockerFixture) -> None:
+    """Any other BotoCoreError from generate_presigned_url must be wrapped as EksTokenError."""
+    error = botocore.exceptions.PartialCredentialsError(provider="env", cred_var="SECRET")
+    mocker.patch("botocore.signers.generate_presigned_url", side_effect=error)
+    session = _make_session()
+    with pytest.raises(EksTokenError) as exc_info:
+        generate_eks_token(session, _CLUSTER, _REGION)
+    assert exc_info.value.exit_code == 3
+    assert "PartialCredentialsError" in str(exc_info.value)
+    assert exc_info.value.__cause__ is error

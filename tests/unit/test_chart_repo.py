@@ -19,8 +19,8 @@ from typing import Any
 import pytest
 
 from aws_eks_helm_deploy.chart.base import ResolvedChart
-from aws_eks_helm_deploy.chart.repo import RepoChart
-from aws_eks_helm_deploy.errors import ChartResolutionError
+from aws_eks_helm_deploy.chart.repo import RepoChart, redact_url
+from aws_eks_helm_deploy.errors import ChartResolutionError, ConfigurationError
 
 _PATCH_TARGET = "aws_eks_helm_deploy.helm.client.subprocess.run"
 
@@ -265,3 +265,119 @@ def test_resolve_raises_chart_resolution_error_on_repo_add_failure(
     assert "unauthorized" in str(exc_info.value)
     assert exc_info.value.exit_code == 4
     assert not tmp_path.exists()  # finally cleanup fired
+
+
+# ---------------------------------------------------------------------------
+# Input validation and credential redaction
+# ---------------------------------------------------------------------------
+
+_URL = "https://charts.bitnami.com/bitnami"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("alias", ["", "a/b", "-x", ".x", "a b"])
+def test_invalid_alias_raises_configuration_error(alias: str) -> None:
+    with pytest.raises(ConfigurationError) as exc_info:
+        RepoChart(alias, "redis", _URL)
+    assert "repository alias" in str(exc_info.value)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("chart", ["", "a/b", "..", "-x", "a b"])
+def test_invalid_chart_name_raises_configuration_error(chart: str) -> None:
+    with pytest.raises(ConfigurationError) as exc_info:
+        RepoChart("bitnami", chart, _URL)
+    assert "chart name" in str(exc_info.value)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("url", ["ftp://example.com/x", "example.com/x", "file:///x"])
+def test_bad_scheme_raises_configuration_error(url: str) -> None:
+    with pytest.raises(ConfigurationError) as exc_info:
+        RepoChart("bitnami", "redis", url)
+    assert "https or http" in str(exc_info.value)
+
+
+@pytest.mark.unit
+def test_oci_scheme_points_to_chart_oci() -> None:
+    with pytest.raises(ConfigurationError) as exc_info:
+        RepoChart("bitnami", "redis", "oci://user:s3cret@ghcr.io/org/charts")
+    assert "CHART=oci://" in str(exc_info.value)
+    assert "s3cret" not in str(exc_info.value)
+
+
+@pytest.mark.unit
+def test_missing_host_raises_configuration_error_without_userinfo() -> None:
+    with pytest.raises(ConfigurationError) as exc_info:
+        RepoChart("bitnami", "redis", "https://user:s3cret@/path")
+    assert "must include a host" in str(exc_info.value)
+    assert "s3cret" not in str(exc_info.value)
+
+
+@pytest.mark.unit
+def test_unparseable_url_raises_configuration_error_without_echo() -> None:
+    with pytest.raises(ConfigurationError) as exc_info:
+        RepoChart("bitnami", "redis", "https://user:s3cret@[::1/x")
+    assert "not a valid URL" in str(exc_info.value)
+    assert "s3cret" not in str(exc_info.value)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://user:s3cret@charts.example.com/x?a=1", "https://charts.example.com/x?a=1"),
+        ("https://token@charts.example.com:8443/x", "https://charts.example.com:8443/x"),
+        ("https://charts.example.com/x", "https://charts.example.com/x"),
+        ("https://u:p@@host/x", "https://host/x"),
+        ("https://u:p@[::1/x", "<unparseable URL>"),
+    ],
+)
+def test_redact_url_strips_userinfo(url: str, expected: str) -> None:
+    assert redact_url(url) == expected
+
+
+@pytest.mark.unit
+def test_helm_error_echoing_url_is_scrubbed(mocker: Any, tmp_path: pathlib.Path) -> None:
+    """A helm failure that echoes the URL does not leak userinfo, nor via __cause__."""
+    url = "https://alice:s3cret@charts.example.com/stable"
+    mocker.patch("tempfile.mkdtemp", return_value=str(tmp_path))
+    mocker.patch(
+        _PATCH_TARGET,
+        return_value=CompletedProcess(
+            args=[],
+            returncode=1,
+            stdout="",
+            stderr=f"Error: looks like {url} is not a valid chart repository",
+        ),
+    )
+
+    with (
+        pytest.raises(ChartResolutionError) as exc_info,
+        RepoChart("bitnami", "redis", url).resolve(),
+    ):
+        pass
+
+    message = str(exc_info.value)
+    assert "s3cret" not in message
+    assert "https://charts.example.com/stable" in message
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.exit_code == 4
+
+
+@pytest.mark.unit
+def test_helm_error_without_userinfo_keeps_message(mocker: Any, tmp_path: pathlib.Path) -> None:
+    """URLs without userinfo pass through the scrubber unchanged."""
+    mocker.patch("tempfile.mkdtemp", return_value=str(tmp_path))
+    mocker.patch(
+        _PATCH_TARGET,
+        return_value=CompletedProcess(args=[], returncode=1, stdout="", stderr=f"bad {_URL}"),
+    )
+
+    with (
+        pytest.raises(ChartResolutionError) as exc_info,
+        RepoChart("bitnami", "redis", _URL).resolve(),
+    ):
+        pass
+
+    assert _URL in str(exc_info.value)
