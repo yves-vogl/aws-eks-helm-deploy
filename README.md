@@ -72,7 +72,7 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 | `ACTION` | `upgrade` | `upgrade`, `diff` or `rollback`. |
 | `REPO_URL` | none | Required for `repo://` charts. |
 | `CHART_VERSION` | none | Chart version for `repo://` and `oci://` charts. |
-| `SET` | empty | Comma-separated `key=value` list (or a JSON array), passed as `--set-string`, so every value is a string. `ingress.enabled=false` sets the string `"false"`, which a template `if` treats as true. Put booleans and numbers in a `VALUES` file. |
+| `SET` | empty | Comma-separated `key=value` list (or a JSON array), passed as `--set-string`. `\,` keeps a literal comma and `{a,b}` lists stay together. Every value is a string. `ingress.enabled=false` sets the string `"false"`, which a template `if` treats as true. Put booleans and numbers in a `VALUES` file. |
 | `VALUES` | empty | Comma-separated values files, passed as `--values`. |
 | `CREATE_NAMESPACE` | `false` | Adds `--create-namespace` to `helm upgrade`. |
 | `WAIT` | `false` | Adds `--wait` to `helm upgrade` and to `helm rollback`. |
@@ -80,7 +80,7 @@ The complete list, generated from `settings.py`, is in the [variables reference]
 | `HISTORY_MAX` | unset | Passed as `--history-max`; `0` means unlimited. Omitted when unset. |
 | `SAFE_UPGRADE` | `false` | Adds `--wait --rollback-on-failure --description pipe:safe-upgrade`. |
 | `REVISION` | none | Required for `ACTION=rollback`; must be 1 or higher. |
-| `DRY_RUN` | `false` | With `ACTION=upgrade`, runs the diff action instead of upgrading. |
+| `DRY_RUN` | `false` | With `ACTION=upgrade`, runs the diff action instead of upgrading. Not supported with `ACTION=rollback` (startup error); use `ACTION=diff` to preview. |
 | `INJECT_BITBUCKET_METADATA` | unset | Opt in with `true` to inject `bitbucket.*` values. Unset and `false` inject nothing. |
 | `POST_DIFF_AS_COMMENT` | `false` | With the diff action in a pull-request build, post the diff as a PR comment. |
 | `BITBUCKET_TOKEN` | none | Needed for PR comments. See below. |

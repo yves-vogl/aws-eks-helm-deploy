@@ -213,6 +213,70 @@ def test_set_values_handles_invalid_quoted_json(monkeypatch: pytest.MonkeyPatch)
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("a=1,b=2,c=3", ["a=1", "b=2", "c=3"]),
+        (r"a=x\,y,b=2", [r"a=x\,y", "b=2"]),
+        ("hosts={a.example,b.example},b=2", ["hosts={a.example,b.example}", "b=2"]),
+        ("a={x,{y,z}},b={1,2},c=3", ["a={x,{y,z}}", "b={1,2}", "c=3"]),
+        (r"a=\{x,b=2", [r"a=\{x", "b=2"]),
+        ("  a=1 , ,b=2,, ", ["a=1", "b=2"]),
+        ("a=1,b=2\\", ["a=1", "b=2\\"]),
+    ],
+)
+def test_set_values_splits_like_helm(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[str]
+) -> None:
+    """Only unescaped commas outside braces separate items; backslashes are kept."""
+    monkeypatch.setenv("SET", raw)
+    assert Settings().set_values == expected
+
+
+@pytest.mark.unit
+def test_values_files_use_the_same_splitter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VALUES", r"a\,b.yaml,c.yaml")
+    assert Settings().values_files == [r"a\,b.yaml", "c.yaml"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("raw", ["a={x,y", "a=x},b=2", "a={x,{y}"])
+def test_set_values_rejects_unbalanced_braces(monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
+    monkeypatch.setenv("SET", raw)
+    with pytest.raises(ValueError, match="error parsing value for field") as excinfo:
+        Settings()
+    assert "SET has unbalanced braces" in str(excinfo.value.__cause__)
+    assert raw not in str(excinfo.value.__cause__)
+
+
+@pytest.mark.unit
+def test_set_values_json_array_keeps_commas_and_braces(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The JSON path is untouched: items are taken verbatim."""
+    monkeypatch.setenv("SET", '["a=x,y","b={"]')
+    assert Settings().set_values == ["a=x,y", "b={"]
+
+
+@pytest.mark.unit
+def test_dry_run_with_rollback_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ACTION", "rollback")
+    monkeypatch.setenv("DRY_RUN", "true")
+    with pytest.raises(ValidationError, match="DRY_RUN is not supported with ACTION=rollback"):
+        Settings()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("action", "dry_run"), [("upgrade", "true"), ("diff", "true"), ("rollback", "false")]
+)
+def test_dry_run_allowed_with_other_combinations(
+    monkeypatch: pytest.MonkeyPatch, action: str, dry_run: str
+) -> None:
+    monkeypatch.setenv("ACTION", action)
+    monkeypatch.setenv("DRY_RUN", dry_run)
+    assert Settings().action == action
+
+
+@pytest.mark.unit
 def test_settings_accepts_init_kwargs() -> None:
     """Settings(aws_region='us-west-2') honors the kwarg even without env var."""
     s = Settings(aws_region="us-west-2")
@@ -696,3 +760,10 @@ def test_aws_secret_fields_are_secretstr_and_hidden_in_repr(
     for text in (repr(s), str(s)):
         assert "super-secret-key" not in text
         assert "super-secret-token" not in text
+
+
+@pytest.mark.unit
+def test_session_name_rejects_invalid_characters(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SESSION_NAME", "bad name!")
+    with pytest.raises(ValidationError, match="SESSION_NAME"):
+        Settings()
