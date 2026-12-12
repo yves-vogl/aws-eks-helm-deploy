@@ -1,11 +1,10 @@
-"""Integration tests for ChartSource implementations (Phase 4).
+"""Integration tests for ChartSource implementations.
 
-Plan 04-06 ships the RepoChart test. Plan 04-07 EXTENDS this file with OciChart
-tests (against a local ``registry:2`` container fixture).
+Covers the RepoChart and OciChart tests (against a local ``registry:2`` container fixture).
 
 Test isolation:
     The ``local_helm_repo`` fixture spins up a ``python -m http.server`` process
-    serving a local helm repo built from the Phase 3 minimal chart fixture at
+    serving a local helm repo built from the minimal chart fixture at
     ``tests/fixtures/charts/minimal/``. No Docker or kind required for these tests
     — only the ``helm`` binary must be on PATH.
 
@@ -56,7 +55,7 @@ def local_helm_repo(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     if shutil.which("helm") is None:
         pytest.skip("helm binary not installed; integration tier requires it")
 
-    # Use the Phase 3 minimal chart fixture (Chart.yaml + templates/configmap.yaml)
+    # Use the minimal chart fixture (Chart.yaml + templates/configmap.yaml)
     fixtures_root = Path(__file__).parent.parent / "fixtures" / "charts" / "minimal"
     if not fixtures_root.is_dir():
         pytest.skip(f"fixtures/charts/minimal not found at {fixtures_root}")
@@ -210,7 +209,7 @@ def test_repo_chart_resolves_real_chart_via_local_http_repo(local_helm_repo: str
 
 
 # ---------------------------------------------------------------------------
-# OciChart integration tests (Plan 04-07)
+# OciChart integration tests
 # ---------------------------------------------------------------------------
 
 
@@ -284,9 +283,9 @@ def test_oci_chart_verify_against_signed_test_chart(oci_registry: str) -> None:
     Local dev typically can't run this without manual setup; CI environments with
     OIDC tokens (e.g. GitHub Actions) can automate it.
 
-    Deviation 1 (Plan 04-07): this test ships as a SKIPPED PLACEHOLDER. The
+    Deviation 1: this test ships as a SKIPPED PLACEHOLDER. The
     cosign verify code path is fully covered by unit tests via subprocess mocking.
-    Phase 6 / v2.1 will fill in the signing-at-fixture-time logic using the same
-    OIDC token pattern established for SEC-01 (image signing).
+    A later release will fill in the signing-at-fixture-time logic using the same
+    OIDC token pattern used for image signing.
     """
-    pytest.skip("Cosign-signed chart fixture requires OIDC token; Phase 6 / v2.1 will automate")
+    pytest.skip("Cosign-signed chart fixture requires OIDC token; to be automated later")

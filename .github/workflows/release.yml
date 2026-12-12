@@ -1,17 +1,16 @@
-# Phase 6 / IMAGE-04 / IMAGE-05 / CI-03 — Release pipeline (build half).
+# Release pipeline.
 # Triggered by a `v*` tag push, by workflow_dispatch (re-release), or by
 # workflow_call from release-please.yml (tags created with GITHUB_TOKEN do not
 # fire push events, so release-please calls this workflow directly).
 # Builds linux/amd64 + linux/arm64 NATIVELY on ubuntu-24.04 + ubuntu-24.04-arm
-# runners (NO QEMU — see RESEARCH §Common Pitfalls #2 / D4).
+# runners (NO QEMU).
 #
-# This file is the BUILD half. Plan 06-04 will EXTEND this workflow by appending
-# a `sign-and-attest` job (Cosign keyless + Syft SBOM + SLSA provenance) that
-# depends on `build` via `needs: [build]`.
+# The `build` job builds and pushes the per-arch images; the `sign-and-attest` job
+# (Cosign keyless + Syft SBOM + SLSA provenance) depends on it via `needs: [build]`.
 #
-# Pitfall #1 / Pitfall #4: id-token:write is declared at workflow level so the
-# build job can authenticate to GHCR via OIDC AND so Plan 06-04's sign step can
-# request a Fulcio cert. This is the ONLY workflow allowed to declare id-token:write.
+# id-token: write is granted per job. sign-and-attest needs it for the Fulcio
+# certificate (cosign keyless) and the SLSA provenance. The build job has it too,
+# although it logs in to GHCR with GITHUB_TOKEN and does not use it.
 name: release
 
 on:
@@ -37,7 +36,7 @@ permissions:
 
 concurrency:
   group: release-${{ inputs.tag || github.ref }}
-  cancel-in-progress: false   # Pitfall #4: never cancel a half-pushed release
+  cancel-in-progress: false   # never cancel a half-pushed release
 
 env:
   REGISTRY: ghcr.io
@@ -84,7 +83,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Generate OCI metadata (IMAGE-05)
+      - name: Generate OCI metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -103,7 +102,7 @@ jobs:
           file: ./Dockerfile
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          # push-by-digest=true: Plan 06-04's sign-and-attest fan-in job
+          # push-by-digest=true: the sign-and-attest fan-in job
           # assembles the multi-arch manifest from the per-arch digests via
           # `docker buildx imagetools create`.
           outputs: type=image,push-by-digest=true,name-canonical=true,push=true,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
@@ -123,8 +122,8 @@ jobs:
     permissions:
       contents: write        # create / edit GitHub Release
       packages: write        # push manifest + cosign signature OCI artifact to GHCR
-      id-token: write        # OIDC token for Fulcio cert issuance (SEC-01)
-      attestations: write    # SLSA provenance store (SEC-03)
+      id-token: write        # OIDC token for Fulcio cert issuance
+      attestations: write    # SLSA provenance store
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,12 +144,12 @@ jobs:
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: "v3.1.6"   # match Dockerfile pin (Phase 4 D8 carry-forward)
+          cosign-release: "v3.1.6"   # match Dockerfile pin (keep in sync)
 
       - name: Compute version tags
         id: tags
         # inputs.tag (dispatch / workflow_call) wins; tag pushes fall back to ref_name.
-        # The rolling :MAJOR tag tracks the current major per CONTEXT D10 / MIG-01.
+        # The rolling :MAJOR tag tracks the current major (see the migration guide).
         env:
           TAG_INPUT: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
@@ -189,7 +188,7 @@ jobs:
           echo "manifest-digest=${MANIFEST_DIGEST}" >> "$GITHUB_OUTPUT"
           echo "image-ref=${IMAGE}@${MANIFEST_DIGEST}" >> "$GITHUB_OUTPUT"
 
-      - name: Smoke-test multi-arch manifest (Pitfall #2 / R2 mitigation)
+      - name: Smoke-test multi-arch manifest
         # `imagetools inspect` lists the platforms baked into the manifest.
         # Assertion: both linux/amd64 AND linux/arm64 present as REAL entries
         # (NOT 'unknown/unknown' which is the QEMU-broken-arm64 telltale).
@@ -224,7 +223,7 @@ jobs:
             exit 1
           fi
 
-      - name: Sign manifest with Cosign keyless (SEC-01)
+      - name: Sign manifest with Cosign keyless
         # cosign 2.x stores the signature + cert + Rekor inclusion proof as OCI
         # artifacts alongside the image in the registry; no local --bundle file
         # is needed (the v1.x --bundle flag was removed from `cosign sign` in
@@ -236,7 +235,7 @@ jobs:
         run: |
           cosign sign --yes "${IMAGE_REF}"
 
-      - name: Generate SPDX SBOM (SEC-02)
+      - name: Generate SPDX SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ steps.manifest.outputs.image-ref }}
@@ -244,7 +243,7 @@ jobs:
           output-file: sbom.spdx.json
           upload-artifact: false
 
-      - name: Generate CycloneDX SBOM (SEC-02)
+      - name: Generate CycloneDX SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ steps.manifest.outputs.image-ref }}
@@ -252,7 +251,7 @@ jobs:
           output-file: sbom.cyclonedx.json
           upload-artifact: false
 
-      - name: Attest SPDX SBOM via Cosign (CONTEXT D8)
+      - name: Attest SPDX SBOM via Cosign
         # cosign 2.x: the attestation is stored as an OCI artifact alongside
         # the image. The v1.x --bundle flag is no longer accepted on `cosign
         # attest`; consumers verify via `cosign verify-attestation --type spdxjson`.
@@ -264,7 +263,7 @@ jobs:
             --type spdxjson \
             "${IMAGE_REF}"
 
-      - name: Attest CycloneDX SBOM via Cosign (CONTEXT D8)
+      - name: Attest CycloneDX SBOM via Cosign
         env:
           IMAGE_REF: ${{ steps.manifest.outputs.image-ref }}
         run: |
@@ -273,7 +272,7 @@ jobs:
             --type cyclonedx \
             "${IMAGE_REF}"
 
-      - name: Attach SLSA build provenance (SEC-03)
+      - name: Attach SLSA build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}

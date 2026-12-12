@@ -1,4 +1,4 @@
-# Example (MIG-03): v2.0 equivalent pipeline.
+# Example: v2.0 equivalent pipeline.
 # Diff lines vs before.yml:
 #   - Image tag: docker://ghcr.io/yves-vogl/aws-eks-helm-deploy:2.0.0 (registry + version pin)
 #   - NAMESPACE: production explicit (was implicit kube-public bug in v1)

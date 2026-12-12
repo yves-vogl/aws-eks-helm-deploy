@@ -1,9 +1,9 @@
-# Phase 6 / SEC-01 / CONTEXT D7 — Cosign verify PR-gate.
+# Cosign verify PR-gate.
 # Runs on every PR against main; verifies that the most recent published GHCR image
-# has a valid Cosign keyless signature (Pitfall #4 mitigation) AND that both SBOM
+# has a valid Cosign keyless signature AND that both SBOM
 # attestations (SPDX + CycloneDX) are present and verifiable. Failure blocks merge.
 #
-# Pitfall #1: This workflow is `pull_request`-triggered. It MUST NOT request
+# This workflow is `pull_request`-triggered. It MUST NOT request
 # OIDC token elevation — verification is a READ operation. PR-triggered jobs
 # must never have OIDC elevation. Cosign verify works fine without id-token.
 #

@@ -3,13 +3,13 @@
 All tests are marked ``@pytest.mark.acceptance`` and require the ``built_image``
 session fixture (which skips if Docker is unavailable or the build fails).
 
-Phase 1 scope — three smoke assertions:
+Three smoke assertions:
   1. ``test_image_runs_as_nonroot``: container does not run as uid 0.
-  2. ``test_image_uid_is_at_least_10000``: uid is >= 10000 (IMAGE-03 gate).
+  2. ``test_image_uid_is_at_least_10000``: uid is >= 10000 (non-root gate).
   3. ``test_help_exits_without_traceback``: running the image without required
      env vars produces no Python Traceback on stderr (clean error surfacing).
 
-Phase 2+ adds auth/helm-action smokes; Phase 6 wires these into GHA as required gates.
+Further auth/helm-action smokes may be added; CI runs these as required gates.
 
 Note on ``--entrypoint`` override: the image ENTRYPOINT is
 ``python -m aws_eks_helm_deploy``.  Tests that need to run a system command
@@ -31,7 +31,7 @@ def test_image_runs_as_nonroot(built_image: str) -> None:
 
     Uses ``--entrypoint python`` to bypass the pipe entrypoint so the
     ``os.getuid()`` assertion actually executes.  This is the first of the
-    IMAGE-03 non-root guards; ``test_image_uid_is_at_least_10000`` is the
+    non-root guards; ``test_image_uid_is_at_least_10000`` is the
     stronger assertion that catches regressions where someone removes ``USER pipe``
     from the Dockerfile but substitutes a different low-uid non-root user.
     """
@@ -55,7 +55,7 @@ def test_image_runs_as_nonroot(built_image: str) -> None:
 
 @pytest.mark.acceptance
 def test_image_uid_is_at_least_10000(built_image: str) -> None:
-    """Container uid must be >= 10000 (IMAGE-03: ``adduser --uid 10001``).
+    """Container uid must be >= 10000 (``adduser --uid 10001``).
 
     Uses ``--entrypoint id`` to bypass the pipe entrypoint and run ``id -u``
     directly.  Parses stdout and asserts the integer value is at least 10000.
@@ -81,8 +81,8 @@ def test_help_exits_without_traceback(built_image: str) -> None:
     and no env vars set.  This guarantees ``cli.main()`` surfaces errors via
     ``pipe.fail()`` rather than letting unhandled exceptions propagate.
 
-    The specific exit code is NOT asserted here: Phase 1's cli.main() returns 0
-    from the placeholder success path (no env-var validation yet); Phase 2+ may
+    The specific exit code is NOT asserted here: cli.main() returns 0
+    from the placeholder success path (no env-var validation yet); later versions may
     return non-zero once required env-var validation lands.  The invariant is:
     no ``Traceback (most recent call last):`` on stderr — clean error surfacing
     over raw crash output.
@@ -129,7 +129,7 @@ def test_git_purged_from_runtime_image(built_image: str) -> None:
 
 @pytest.mark.acceptance
 def test_awscli_not_importable(built_image: str) -> None:
-    """awscli must not be importable in the runtime image (Phase 2 SC3 / AUTH-07).
+    """awscli must not be importable in the runtime image .
 
     v1.x had awscli baked in for EKS token generation. v2.0 uses pure boto3.
     The runtime image must not carry awscli — both because of the >100 MB

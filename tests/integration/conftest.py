@@ -1,6 +1,6 @@
 """Session-scoped kind cluster fixtures for the integration test tier.
 
-The ``kind_cluster`` fixture (Phase 1):
+The ``kind_cluster`` fixture:
   - Skips the entire integration test session if ``kind`` or ``helm`` is not
     on the host PATH (graceful no-op for developer machines without kind).
   - Creates a kind cluster named ``test-pipe-integration`` before the session.
@@ -8,7 +8,7 @@ The ``kind_cluster`` fixture (Phase 1):
   - Tears the cluster down unconditionally on session exit (``check=False``
     on the delete side handles the "cluster was never fully created" case).
 
-The ``kind_kubeconfig`` fixture (Plan 03-05):
+The ``kind_kubeconfig`` fixture:
   - Depends on ``kind_cluster`` — runs ``kind get kubeconfig --name <name>``
     and writes the output to a tempfile with ``chmod 0600``.
   - Yields a ``pathlib.Path`` to the tempfile kubeconfig.
@@ -17,7 +17,7 @@ The ``kind_kubeconfig`` fixture (Plan 03-05):
   - Used by ``tests/integration/test_upgrade_action.py`` via the
     ``UpgradeAction(settings, kubeconfig_override=kind_kubeconfig)`` scaffold.
     Kind's kube-apiserver does NOT accept EKS bearer tokens; the override
-    bypasses EKS token generation entirely (RESEARCH Section C + CONTEXT D10).
+    bypasses EKS token generation entirely.
 """
 
 from __future__ import annotations
@@ -79,8 +79,7 @@ def kind_kubeconfig(kind_cluster: str) -> Iterator[pathlib.Path]:
     Kind's kube-apiserver does NOT accept EKS bearer tokens or moto-presigned
     URLs. This fixture provides the kind-native admin kubeconfig so that
     ``UpgradeAction(settings, kubeconfig_override=<path>)`` can bypass the
-    EKS token and ``write_kubeconfig`` steps entirely (CONTEXT D10 + RESEARCH
-    Section C definitive finding).
+    EKS token and ``write_kubeconfig`` steps entirely (kind does not accept EKS bearer tokens).
 
     Skips cleanly if ``kind get kubeconfig`` fails — mirrors the ``kind_cluster``
     fixture's skip-on-failure contract so the session exits 0 without kind.

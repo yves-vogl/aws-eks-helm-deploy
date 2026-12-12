@@ -1,4 +1,4 @@
-# Example (MIG-03): v1.x reference pipeline — for diff comparison only.
+# Example: v1.x reference pipeline — for diff comparison only.
 # Prerequisites:
 #   - AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY repository variables.
 # Expected outcome:

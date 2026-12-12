@@ -1,4 +1,4 @@
-"""Structural tests for .github/workflows/release.yml (Phase 6 / IMAGE-04 / D4 / Pitfall #2).
+"""Structural tests for .github/workflows/release.yml.
 
 Asserts: native ARM runner used, no QEMU emulation, push-by-digest enabled,
 workflow-level permissions match the keyless-sign contract.
@@ -120,7 +120,7 @@ def test_release_workflow_triggers_on_tag_push(release_workflow: dict[str, Any])
 def test_release_workflow_does_not_trigger_on_pull_request(
     release_workflow: dict[str, Any],
 ) -> None:
-    """release.yml must NOT trigger on pull_request or pull_request_target (Pitfall #1)."""
+    """release.yml must NOT trigger on pull_request or pull_request_target."""
     on_block = _get_on_block(release_workflow)
     assert "pull_request" not in on_block, (
         "SECURITY VIOLATION: release.yml must not trigger on pull_request — "
@@ -172,7 +172,7 @@ def test_release_build_and_sign_jobs_declare_required_perms(
 
 
 def test_release_workflow_concurrency_cancel_false(release_workflow: dict[str, Any]) -> None:
-    """concurrency.cancel-in-progress must be False to prevent half-pushed release (Pitfall #4)."""
+    """concurrency.cancel-in-progress must be False to prevent half-pushed release."""
     assert release_workflow.get("concurrency", {}).get("cancel-in-progress") is False, (
         "Pitfall #4 violation: release.yml concurrency.cancel-in-progress must be false — "
         "cancelling a release mid-flight can leave orphaned push artefacts."
@@ -180,7 +180,7 @@ def test_release_workflow_concurrency_cancel_false(release_workflow: dict[str, A
 
 
 def test_release_workflow_has_native_arm_runner(release_workflow: dict[str, Any]) -> None:
-    """build matrix must include ubuntu-24.04-arm AND ubuntu-24.04 native runners (D4)."""
+    """build matrix must include ubuntu-24.04-arm AND ubuntu-24.04 native runners."""
     matrix_includes: list[dict[str, Any]] = (
         release_workflow.get("jobs", {})
         .get("build", {})
@@ -201,7 +201,7 @@ def test_release_workflow_has_native_arm_runner(release_workflow: dict[str, Any]
 
 
 def test_release_workflow_does_not_use_qemu(release_workflow: dict[str, Any]) -> None:
-    """NO step in release.yml may reference docker/setup-qemu-action (Pitfall #2 / D4)."""
+    """NO step in release.yml may reference docker/setup-qemu-action."""
     violations: list[str] = []
     for step in _all_steps(release_workflow):
         uses: str = step.get("uses", "")
@@ -214,7 +214,7 @@ def test_release_workflow_does_not_use_qemu(release_workflow: dict[str, Any]) ->
 
 
 def test_release_workflow_uses_push_by_digest(release_workflow: dict[str, Any]) -> None:
-    """build-push-action step must declare push-by-digest=true for manifest fan-in (Plan 06-04)."""
+    """build-push-action step must declare push-by-digest=true for manifest fan-in."""
     found = False
     for step in _all_steps(release_workflow):
         uses: str = step.get("uses", "")
@@ -231,7 +231,7 @@ def test_release_workflow_uses_push_by_digest(release_workflow: dict[str, Any]) 
 
 
 def test_release_workflow_has_oci_license_annotation(release_workflow: dict[str, Any]) -> None:
-    """metadata-action step must declare org.opencontainers.image.licenses=Apache-2.0 (IMAGE-05)."""
+    """metadata-action step must declare org.opencontainers.image.licenses=Apache-2.0."""
     found = False
     for step in _all_steps(release_workflow):
         uses: str = step.get("uses", "")

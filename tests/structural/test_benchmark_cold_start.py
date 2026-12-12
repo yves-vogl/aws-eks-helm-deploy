@@ -1,7 +1,7 @@
 """Structural tests for scripts/benchmark-cold-start.sh and the benchmark-cold-start
 job in .github/workflows/release.yml.
 
-Phase 6 / IMAGE-06 / CI-04. Asserts:
+Asserts:
 - scripts/benchmark-cold-start.sh exists and is executable
 - release.yml has a benchmark-cold-start job with correct structure
 - benchmark job permissions are minimal (no id-token:write / attestations:write)
@@ -67,7 +67,7 @@ def test_benchmark_script_is_executable() -> None:
 
 
 def test_benchmark_script_has_target_ms() -> None:
-    """Script must encode the IMAGE-06 10s documented target threshold."""
+    """Script must encode the 10s documented target threshold."""
     content = BENCHMARK_SCRIPT.read_text()
     assert "TARGET_MS=10000" in content, (
         "scripts/benchmark-cold-start.sh must define TARGET_MS=10000 (IMAGE-06 target)."
@@ -75,7 +75,7 @@ def test_benchmark_script_has_target_ms() -> None:
 
 
 def test_benchmark_script_has_catastrophic_ms() -> None:
-    """Script must encode the 30s catastrophic CI-fail threshold (RESEARCH A6)."""
+    """Script must encode the 30s catastrophic CI-fail threshold."""
     content = BENCHMARK_SCRIPT.read_text()
     assert "CATASTROPHIC_MS=30000" in content, (
         "scripts/benchmark-cold-start.sh must define CATASTROPHIC_MS=30000 "
@@ -84,7 +84,7 @@ def test_benchmark_script_has_catastrophic_ms() -> None:
 
 
 def test_benchmark_script_prepulls_image() -> None:
-    """Script must pre-pull the image to exclude network time (IMAGE-06 spec)."""
+    """Script must pre-pull the image to exclude network time."""
     content = BENCHMARK_SCRIPT.read_text()
     assert "docker pull" in content, (
         "scripts/benchmark-cold-start.sh must pre-pull the image before timing "
@@ -161,12 +161,12 @@ def test_benchmark_job_uploads_artifact(release_workflow: dict[str, Any]) -> Non
 
 
 # ---------------------------------------------------------------------------
-# bitbucket-pipelines.yml tests (CI-04)
+# bitbucket-pipelines.yml tests
 # ---------------------------------------------------------------------------
 
 
 def test_bitbucket_no_docker_build(bitbucket_pipeline: dict[str, Any]) -> None:
-    """bitbucket-pipelines.yml must contain no 'docker build' references (CI-04)."""
+    """bitbucket-pipelines.yml must contain no 'docker build' references."""
     raw = BITBUCKET_YML_PATH.read_text()
     assert "docker build" not in raw, (
         "bitbucket-pipelines.yml must not contain 'docker build'. "
@@ -175,7 +175,7 @@ def test_bitbucket_no_docker_build(bitbucket_pipeline: dict[str, Any]) -> None:
 
 
 def test_bitbucket_no_docker_push(bitbucket_pipeline: dict[str, Any]) -> None:
-    """bitbucket-pipelines.yml must contain no 'docker push' references (CI-04)."""
+    """bitbucket-pipelines.yml must contain no 'docker push' references."""
     raw = BITBUCKET_YML_PATH.read_text()
     assert "docker push" not in raw, (
         "bitbucket-pipelines.yml must not contain 'docker push'. "
@@ -186,7 +186,7 @@ def test_bitbucket_no_docker_push(bitbucket_pipeline: dict[str, Any]) -> None:
 def test_bitbucket_no_dockerhub_credentials(bitbucket_pipeline: dict[str, Any]) -> None:
     """bitbucket-pipelines.yml must not reference Docker Hub credential env vars.
 
-    CI-04 / T-06-11-01: long-lived Docker Hub credentials eliminated.
+    Long-lived Docker Hub credentials eliminated.
     """
     raw = BITBUCKET_YML_PATH.read_text()
     dockerhub_cred_markers = ["DOCKERHUB_USERNAME", "DOCKERHUB_PASSWORD", "DOCKERHUB_TOKEN"]

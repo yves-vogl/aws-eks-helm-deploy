@@ -35,13 +35,13 @@ gh api repos/yves-vogl/aws-eks-helm-deploy/private-vulnerability-reporting --jq 
 
 ---
 
-## 2. Configure Branch Protection on `main` (CI-07)
+## 2. Configure Branch Protection on `main`
 
 `ci.yml` runs 7 jobs. Branch protection should gate merges to `main` on all 7
 passing plus at least one review. An 8th context,
 `cosign-verify (latest GHCR release)`, covers the cosign gate.
 
-**Pitfall #8:** Branch protection `contexts` is case-sensitive and must match the
+**Note:** Branch protection `contexts` is case-sensitive and must match the
 `name:` field of each job EXACTLY. Verify against `.github/workflows/ci.yml` before
 running this command.
 
@@ -110,7 +110,7 @@ recorded in each plan's SUMMARY.
 
 ---
 
-## 3. Require GPG-Signed Commits (CI-06)
+## 3. Require GPG-Signed Commits
 
 Branch protection's `required_signatures` is a separate endpoint from the main
 protection payload in Step 2. Run step 3 AFTER step 2 has returned successfully.

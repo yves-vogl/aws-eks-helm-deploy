@@ -1,4 +1,4 @@
-"""Structural tests for Phase 6 Plan 06-10 governance files.
+"""Structural tests for governance files.
 
 Asserts that:
 - docs/admin/repo-settings.md exists and is comprehensive (PVR, auto-merge,
@@ -72,12 +72,12 @@ def test_repo_settings_mentions_required_signatures() -> None:
 
 
 def test_repo_settings_mentions_pages_enablement() -> None:
-    """Phase 7 / Plan 07-07: runbook must document GitHub Pages enablement (DOC-02).
+    """Runbook must document GitHub Pages enablement.
 
-    Note: Phase 6 sections 5 (Project board) + 6 (Label taxonomy) have been
-    replaced by Phase 7 release-ceremony sections 5-9. Project board + label
-    taxonomy creation moved into the Phase 6 follow-up workflow; the runbook
-    is now focused on the v2.0.0 tag-cut ceremony (D11).
+    Note: the earlier sections 5 (Project board) + 6 (Label taxonomy) have been
+    replaced by release-ceremony sections 5-9. Project board + label
+    taxonomy creation moved into a follow-up workflow; the runbook
+    is now focused on the v2.0.0 tag-cut ceremony.
     """
     content = REPO_SETTINGS.read_text()
     assert "Enable GitHub Pages" in content, (
@@ -86,7 +86,7 @@ def test_repo_settings_mentions_pages_enablement() -> None:
 
 
 def test_repo_settings_mentions_mike_one_shots() -> None:
-    """Phase 7 / Plan 07-07: runbook must document the mike one-shot maintainer commands."""
+    """Runbook must document the mike one-shot maintainer commands."""
     content = REPO_SETTINGS.read_text()
     assert "mike set-default" in content, (
         "docs/admin/repo-settings.md must document `mike set-default v2 --push` (Phase 7 § 8)"
@@ -273,7 +273,7 @@ def test_pr_template_mentions_adr() -> None:
 
 
 def test_pr_template_mentions_digest_pin() -> None:
-    """PR template must remind contributors to pin actions to SHA digests (Pitfall #5)."""
+    """PR template must remind contributors to pin actions to SHA digests."""
     content = PR_TEMPLATE.read_text()
     assert "Pitfall #5" in content or "40-char" in content or "SHA digest" in content, (
         ".github/PULL_REQUEST_TEMPLATE.md must mention SHA digest pinning for workflow actions"

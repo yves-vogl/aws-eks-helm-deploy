@@ -1,14 +1,13 @@
-"""Trivy SARIF parser + dedup-aware GitHub Issue creator (Phase 6 / SEC-07).
+"""Trivy SARIF parser + dedup-aware GitHub Issue creator.
 
 Reads a Trivy-generated SARIF file, deduplicates findings against existing open
 issues with the `area/security` label by (image_digest, cve_id) hash, and opens
 new issues for CRITICAL (priority/p0) and HIGH (priority/p1) findings.
 
 This script is CI infrastructure — NOT product code. It is excluded from the
-100% coverage gate via [tool.coverage.run] omit in pyproject.toml (RESEARCH §A5).
+100% coverage gate via [tool.coverage.run] omit in pyproject.toml.
 
-REQ traceability:
-  - SEC-07: scheduled vulnerability rescan → auto-issue with dedup
+Purpose: scheduled vulnerability rescan → auto-issue with dedup.
 """
 
 from __future__ import annotations
@@ -176,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
             f"**Severity:** `{finding['severity']}`\n"
             f"**Package:** `{finding['package']}`\n\n"
             f"**Trivy summary:**\n\n```\n{finding['summary']}\n```\n\n"
-            "Detected by the daily security-rescan workflow (Phase 6 / SEC-07).\n"
+            "Detected by the daily security-rescan workflow.\n"
         )
         if args.dry_run:
             LOG.info("DRY-RUN: would create issue: %s", title)

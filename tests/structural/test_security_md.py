@@ -1,6 +1,6 @@
-"""Structural tests for Phase 7 / Plan 07-06 / DOC-06 + D10.
+"""Structural tests for SECURITY.md.
 
-Asserts SECURITY.md contains the 6-month placeholder verbatim (SI-07-07 gate),
+Asserts SECURITY.md states the v1.x maintenance policy,
 the Private Vulnerability Reporting link, and the unchanged 90-day disclosure window.
 """
 
@@ -20,8 +20,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SECURITY_MD = REPO_ROOT / "SECURITY.md"
 
 # v1.x maintenance policy: NOT maintained — the 6-month security-fix window
-# from the original Phase 7 design (D10 / SI-07-07) was dropped post-v2.0.0
-# to a clean break. SECURITY.md must say so unambiguously.
+# from the original design was dropped post-v2.0.0
+# in favor of a clean break. SECURITY.md must say so unambiguously.
 V1_NOT_MAINTAINED_WORDING = "Not maintained"
 
 
@@ -38,8 +38,8 @@ def test_security_md_exists() -> None:
 def test_security_md_states_v1_not_maintained() -> None:
     """v1.x maintenance policy: NOT maintained.
 
-    The original Phase 7 design assumed a 6-month security-fix window for v1.x
-    (D10 / SI-07-07). Policy revised post-v2.0.0 to a clean break — SECURITY.md
+    The original design assumed a 6-month security-fix window for v1.x
+    Policy revised post-v2.0.0 to a clean break — SECURITY.md
     must say "Not maintained" so readers don't expect patches.
     """
     text = SECURITY_MD.read_text(encoding="utf-8")
@@ -59,7 +59,7 @@ def test_security_md_has_pvr_link() -> None:
 
 
 def test_security_md_disclosure_timeline_unchanged() -> None:
-    """D10 constraint: the 90-day coordinated disclosure window stays unchanged."""
+    """The 90-day coordinated disclosure window stays unchanged."""
     text = SECURITY_MD.read_text(encoding="utf-8")
     assert "Day 90 (max)" in text, (
         "SECURITY.md disclosure timeline must keep the 'Day 90 (max)' marker "
@@ -68,7 +68,7 @@ def test_security_md_disclosure_timeline_unchanged() -> None:
 
 
 def test_security_md_has_scope_section() -> None:
-    """DOC-06 + Phase 6 governance: SECURITY.md must have a Scope section."""
+    """SECURITY.md must have a Scope section."""
     text = SECURITY_MD.read_text(encoding="utf-8")
     assert "## Scope" in text, (
         "SECURITY.md must contain a `## Scope` section (DOC-06 / Phase 6 governance)."

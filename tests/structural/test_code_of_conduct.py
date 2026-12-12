@@ -1,4 +1,4 @@
-"""Structural tests for Phase 7 / Plan 07-06 / DOC-07.
+"""Structural tests for CODE_OF_CONDUCT.md.
 
 Asserts CODE_OF_CONDUCT.md references Contributor Covenant 2.1 with
 Reporting + Enforcement sections.
@@ -31,7 +31,7 @@ def test_code_of_conduct_md_exists() -> None:
 
 
 def test_code_of_conduct_references_contributor_covenant_2_1() -> None:
-    """DOC-07: CODE_OF_CONDUCT.md adopts Contributor Covenant version 2.1."""
+    """CODE_OF_CONDUCT.md adopts Contributor Covenant version 2.1."""
     text = COC_MD.read_text(encoding="utf-8")
     assert "Contributor Covenant" in text, (
         "CODE_OF_CONDUCT.md must reference the Contributor Covenant (DOC-07)."
@@ -42,7 +42,7 @@ def test_code_of_conduct_references_contributor_covenant_2_1() -> None:
 
 
 def test_code_of_conduct_has_reporting_section() -> None:
-    """DOC-07: CODE_OF_CONDUCT.md has a ``## Reporting`` section."""
+    """CODE_OF_CONDUCT.md has a ``## Reporting`` section."""
     text = COC_MD.read_text(encoding="utf-8")
     assert "## Reporting" in text, (
         "CODE_OF_CONDUCT.md must contain a `## Reporting` section (DOC-07)."
@@ -50,7 +50,7 @@ def test_code_of_conduct_has_reporting_section() -> None:
 
 
 def test_code_of_conduct_has_enforcement_section() -> None:
-    """DOC-07: CODE_OF_CONDUCT.md has a ``## Enforcement`` section."""
+    """CODE_OF_CONDUCT.md has a ``## Enforcement`` section."""
     text = COC_MD.read_text(encoding="utf-8")
     assert "## Enforcement" in text, (
         "CODE_OF_CONDUCT.md must contain a `## Enforcement` section (DOC-07)."

@@ -110,8 +110,8 @@ RUN mkdir -p /out/diff-plugin/bin \
 # ── Stage 3: Runtime image ────────────────────────────────────────────────────
 FROM python:${PYTHON_VERSION}-slim-bookworm@${PYTHON_BASE_DIGEST} AS runtime
 
-# System deps: ca-certificates for TLS (git + curl no longer needed — helm-diff is bundled
-# via helm-diff-fetch stage; see Phase 5 D2 / CONTEXT D2).
+# System deps: ca-certificates for TLS (git + curl are not needed: helm-diff is built
+# from source in the go-source-build stage and copied in below).
 #
 # `upgrade -y` first: the python slim base is rebuilt on the upstream's cadence,
 # not Debian's, so a security fix published between two upstream rebuilds is
@@ -124,20 +124,20 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Non-root user (IMAGE-03): uid 10001
+# Non-root user: uid 10001
 RUN addgroup --gid 10001 pipe \
     && adduser --uid 10001 --gid 10001 --disabled-password --gecos "" pipe
 
 # Copy the installed venv from builder (includes the package wheel from src/)
 COPY --from=builder /build/.venv /opt/venv
 
-# Copy Helm binary, built from source in go-source-build (SEC-06)
+# Copy Helm binary, built from source in go-source-build
 COPY --from=go-source-build /out/helm /usr/local/bin/helm
 
-# Copy Cosign binary, built from source in go-source-build (CHART-04; R12 ordered after helm)
+# Copy Cosign binary, built from source in go-source-build (ordered after helm)
 COPY --from=go-source-build /out/cosign /usr/local/bin/cosign
 
-# Copy helm-diff plugin, built from source in go-source-build (Phase 5 D2 / SEC-06).
+# Copy helm-diff plugin, built from source in go-source-build.
 # Plugin directory name MUST be `diff` (matches `name: "diff"` in plugin.yaml);
 # destination is pipe user's HELM_PLUGINS path (NOT /root — see RESEARCH CONTRADICTION 1).
 COPY --from=go-source-build /out/diff-plugin /home/pipe/.local/share/helm/plugins/diff

@@ -1,4 +1,4 @@
-"""Phase 6 / SEC-10 / D3 -- .scorecard-exception.md review_date enforcement.
+"""Review-date enforcement for .scorecard-exception.md.
 
 Parses the YAML frontmatter of .scorecard-exception.md and fails if any entry's
 review_date is past OR more than 180 days in the future.

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Phase 6 / IMAGE-06 — Cold-start benchmark.
+# Cold-start benchmark.
 #
 # Measures image startup time (image pre-pulled) by running `docker run --rm <image> --help`
-# N times and reporting the median. PASS threshold: 10s (target per IMAGE-06).
-# CATASTROPHIC threshold: 30s (only this fails CI per RESEARCH A6 — runner jitter
+# N times and reporting the median. PASS threshold: 10s (documented target).
+# CATASTROPHIC threshold: 30s (only this fails CI — runner jitter
 # at the 10s boundary should not flap the release pipeline).
 #
 # Usage:
@@ -19,7 +19,7 @@
 #   - JSON file with {image, runs, times_ms, median_ms, target_ms, catastrophic_ms, pass, catastrophic}
 #   - Exits 0 if median < catastrophic_ms (30000 ms); 1 otherwise (rare CI fail)
 #
-# Note: IMAGE-06 cold-start is a DOCUMENTED benchmark, not a hard 10s gate (A6).
+# Note: cold-start is a DOCUMENTED benchmark, not a hard 10s gate.
 
 set -euo pipefail
 
@@ -27,13 +27,13 @@ IMAGE="${1:-ghcr.io/yves-vogl/aws-eks-helm-deploy:latest}"
 N="${2:-5}"
 OUTPUT_JSON="${3:-/tmp/cold-start-results.json}"
 
-TARGET_MS=10000          # IMAGE-06 documented target
+TARGET_MS=10000          # documented target
 CATASTROPHIC_MS=30000    # hard CI failure threshold
 
 echo "Benchmarking cold-start for ${IMAGE} (${N} runs)"
 echo "Target: <${TARGET_MS}ms (notice); catastrophic: >${CATASTROPHIC_MS}ms (CI fail)"
 
-# Pre-pull to exclude network time (the spec for IMAGE-06)
+# Pre-pull the image so the timing excludes network time
 docker pull "${IMAGE}" > /dev/null 2>&1
 
 times=()

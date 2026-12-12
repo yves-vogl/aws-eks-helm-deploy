@@ -1,1 +1,1 @@
-# Phase 6 — scripts package marker (enables `from scripts.<module> import` in tests).
+# scripts package marker (enables `from scripts.<module> import` in tests).

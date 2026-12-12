@@ -1,8 +1,8 @@
-"""Structural tests for Phase 7 Plan 07-01 mkdocs scaffolding.
+"""Structural tests for the mkdocs scaffolding.
 
 Asserts ``mkdocs.yml`` declares the mkdocs-material theme + canonical nav, and
 that ``uv run mkdocs build --strict`` exits 0 against the current docs tree
-(per D1 + RESEARCH Q9).
+.
 """
 
 from __future__ import annotations
@@ -93,7 +93,7 @@ def test_mkdocs_yml_exists() -> None:
 
 
 def test_mkdocs_yml_declares_mkdocs_material_theme() -> None:
-    """mkdocs.yml must declare ``theme: name: material`` (D1)."""
+    """mkdocs.yml must declare ``theme: name: material``."""
     cfg = _load_mkdocs_yml()
     assert cfg.get("theme", {}).get("name") == "material", (
         "mkdocs.yml must declare `theme: name: material` per D1 / DOC-02. "
@@ -102,7 +102,7 @@ def test_mkdocs_yml_declares_mkdocs_material_theme() -> None:
 
 
 def test_mkdocs_yml_has_nav_skeleton() -> None:
-    """All Phase 7 nav slots must be present (D1 + D7)."""
+    """All required nav slots must be present."""
     cfg = _load_mkdocs_yml()
     titles = set(_collect_nav_top_titles(cfg["nav"]))
     missing = REQUIRED_NAV_TITLES - titles
@@ -114,8 +114,8 @@ def test_mkdocs_yml_has_nav_skeleton() -> None:
 def test_mkdocs_yml_strict_mode_invariant_documented() -> None:
     """``strict: true`` must be declared at the top level of mkdocs.yml.
 
-    Belt-and-braces with the ``--strict`` CLI flag enforced by Plan 07-05's
-    docs.yml workflow. RESEARCH Q9 / SI-07-03.
+    Belt-and-braces with the ``--strict`` CLI flag enforced by the
+    docs.yml workflow.
     """
     text = MKDOCS_YML.read_text(encoding="utf-8")
     assert "strict: true" in text, (

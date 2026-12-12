@@ -1,5 +1,5 @@
-"""Structural tests asserting `.github/workflows/ci.yml` matches CONTEXT D9: 7-job parallel fan-out.
-Pitfall #1: no `pull_request`-triggered job requests `id-token: write`.
+"""Structural tests for `.github/workflows/ci.yml`: its parallel jobs, and no
+`pull_request`-triggered job requests `id-token: write`.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def test_ci_yml_exists() -> None:
 
 
 def test_ci_workflow_has_seven_required_jobs(ci_workflow: dict[str, Any]) -> None:
-    """ci.yml must declare all 7 D9 parallel fan-out jobs (CONTEXT D9 / CI-01)."""
+    """ci.yml must declare all 7 parallel fan-out jobs."""
     jobs: dict[str, Any] = ci_workflow.get("jobs", {})
     missing = JOB_NAMES_REQUIRED - set(jobs.keys())
     assert not missing, f"Missing jobs: {missing}"
@@ -66,7 +66,7 @@ def test_ci_workflow_declares_minimal_permissions(ci_workflow: dict[str, Any]) -
 
 
 def test_ci_workflow_has_concurrency_block(ci_workflow: dict[str, Any]) -> None:
-    """ci.yml must declare a concurrency block with cancel-in-progress: true (T-06-04)."""
+    """ci.yml must declare a concurrency block with cancel-in-progress: true."""
     assert "concurrency" in ci_workflow, "Expected 'concurrency' block in ci.yml"
     assert ci_workflow["concurrency"].get("cancel-in-progress") is True, (
         "Expected concurrency.cancel-in-progress: true"
@@ -74,7 +74,7 @@ def test_ci_workflow_has_concurrency_block(ci_workflow: dict[str, Any]) -> None:
 
 
 def test_no_job_requests_id_token(ci_workflow: dict[str, Any]) -> None:
-    """No PR-triggered job may request id-token: write (Pitfall #1 / T-06-V4-OIDC)."""
+    """No PR-triggered job may request id-token: write."""
     jobs: dict[str, Any] = ci_workflow.get("jobs", {})
     for job_name, job_def in jobs.items():
         id_token_val = (job_def.get("permissions") or {}).get("id-token")
@@ -123,7 +123,7 @@ def test_ci_workflow_does_not_use_pull_request_target(ci_workflow: dict[str, Any
 
 
 def test_docs_drift_job_present(ci_workflow: dict[str, Any]) -> None:
-    """ci.yml must declare the 8th `docs-drift` job (Plan 07-03 / DOC-02 SC-2).
+    """ci.yml must declare the 8th `docs-drift` job.
 
     The job must run scripts/check-variables-drift.sh to regenerate variables.md
     and fail on drift against the committed file.
@@ -136,7 +136,7 @@ def test_docs_drift_job_present(ci_workflow: dict[str, Any]) -> None:
 
 
 def test_trivy_jobs_validate_trivyignore_grammar(ci_workflow: dict[str, Any]) -> None:
-    """Both trivy jobs must validate .trivyignore grammar before scanning (SEC-04 + D2).
+    """Both trivy jobs must validate .trivyignore grammar before scanning.
 
     Each of trivy-image and trivy-dockerfile must have at least one step whose
     `run` field contains `scripts/trivyignore-check.sh`.
