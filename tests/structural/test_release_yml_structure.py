@@ -144,30 +144,34 @@ def test_release_workflow_top_level_perms_are_read_only(release_workflow: dict[s
     )
 
 
-def test_release_build_and_sign_jobs_declare_required_perms(
+def test_release_build_job_has_least_privilege_perms(
     release_workflow: dict[str, Any],
 ) -> None:
-    """Both the build job and the sign-and-attest job must carry the write scopes.
+    """The build job only pushes per-arch images to GHCR with GITHUB_TOKEN.
 
-    contents:write, packages:write, id-token:write, attestations:write — required
-    for GHCR push, Fulcio cert issuance, and SLSA provenance attestation.
+    It needs contents:read and packages:write and nothing else: no OIDC token and no
+    attestation scope, because signing and provenance happen in sign-and-attest.
     """
-    jobs = release_workflow.get("jobs", {})
-    for job_name in ("build", "sign-and-attest"):
-        job_perms: dict[str, Any] = jobs.get(job_name, {}).get("permissions", {})
-        # contents may be 'read' on build or 'write' on sign-and-attest; the four
-        # write scopes (packages/id-token/attestations) must always be 'write'.
-        write_required = REQUIRED_JOB_PERMISSIONS - {"contents"}
-        for perm in write_required:
-            assert job_perms.get(perm) == "write", (
-                f"Job '{job_name}' permissions.{perm} must be 'write'; "
-                f"got {job_perms.get(perm)!r} (full block: {job_perms!r})"
-            )
-        # contents must be at least 'read'; 'write' (needed on sign-and-attest for
-        # the GitHub Release edit) is also acceptable.
-        assert job_perms.get("contents") in {"read", "write"}, (
-            f"Job '{job_name}' must declare permissions.contents (read or write); "
-            f"got {job_perms.get('contents')!r}"
+    job_perms: dict[str, Any] = release_workflow["jobs"]["build"].get("permissions", {})
+    assert job_perms == {"contents": "read", "packages": "write"}, (
+        f"Job 'build' permissions must be exactly contents:read + packages:write; got {job_perms!r}"
+    )
+
+
+def test_release_sign_job_declares_required_perms(
+    release_workflow: dict[str, Any],
+) -> None:
+    """sign-and-attest needs packages, id-token and attestations write plus contents.
+
+    packages:write pushes the manifest and signatures, id-token:write gets the Fulcio
+    certificate, attestations:write stores the SLSA provenance, and contents:write
+    edits the GitHub Release.
+    """
+    job_perms: dict[str, Any] = release_workflow["jobs"]["sign-and-attest"].get("permissions", {})
+    for perm in REQUIRED_JOB_PERMISSIONS:
+        assert job_perms.get(perm) == "write", (
+            f"Job 'sign-and-attest' permissions.{perm} must be 'write'; "
+            f"got {job_perms.get(perm)!r} (full block: {job_perms!r})"
         )
 
 

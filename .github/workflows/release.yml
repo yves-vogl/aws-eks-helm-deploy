@@ -8,9 +8,9 @@
 # The `build` job builds and pushes the per-arch images; the `sign-and-attest` job
 # (Cosign keyless + Syft SBOM + SLSA provenance) depends on it via `needs: [build]`.
 #
-# id-token: write is granted per job. sign-and-attest needs it for the Fulcio
-# certificate (cosign keyless) and the SLSA provenance. The build job has it too,
-# although it logs in to GHCR with GITHUB_TOKEN and does not use it.
+# id-token: write and attestations: write are granted only to sign-and-attest,
+# which needs them for the Fulcio certificate (cosign keyless) and the SLSA
+# provenance. The build job pushes to GHCR with GITHUB_TOKEN and needs neither.
 name: release
 
 on:
@@ -50,9 +50,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: write    # docker push to GHCR
-      id-token: write    # OIDC token for GHCR push auth
-      attestations: write # SLSA build provenance via actions/attest-build-provenance
+      packages: write    # docker push to GHCR with GITHUB_TOKEN
     strategy:
       fail-fast: false
       matrix:
