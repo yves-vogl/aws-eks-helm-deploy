@@ -49,6 +49,43 @@ _NAMESPACE_PATTERN: Final[re.Pattern[str]] = re.compile(r"[a-z0-9]([-a-z0-9]*[a-
 _NAMESPACE_MAX_LEN: Final[int] = 63
 
 
+def _split_helm_list(field_name: str, value: str) -> list[str]:
+    """Split a comma-separated value the way helm reads ``--set`` lists.
+
+    A comma separates items unless it is escaped with a backslash (``\\,``) or sits
+    inside a ``{...}`` list. Backslashes are kept in the output so helm still sees the
+    escape. Items are stripped and empty items are dropped.
+
+    Raises:
+        ValueError: If the braces in ``value`` are unbalanced.
+    """
+    items: list[str] = []
+    current: list[str] = []
+    depth = 0
+    escaped = False
+    for char in value:
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth < 0:
+                break
+        elif char == "," and depth == 0:
+            items.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    if depth != 0:
+        # The value is left out of the message on purpose: SET items often carry secrets.
+        raise ValueError(f"{field_name} has unbalanced braces: every '{{' needs a matching '}}'")
+    items.append("".join(current))
+    return [item.strip() for item in items if item.strip()]
+
+
 class _CommaListEnvSource(EnvSettingsSource):
     """Env source that accepts comma-separated strings for list[str] fields.
 
@@ -89,7 +126,7 @@ class _CommaListEnvSource(EnvSettingsSource):
                         return json.loads(value)
                     except json.JSONDecodeError:
                         pass
-                return [item.strip() for item in value.split(",") if item.strip()]
+                return _split_helm_list(field.alias or field_name, value)
             return super().decode_complex_value(field_name, field, value)
         # Non-string values (e.g. already-parsed lists) are passed through as-is.
         return value
@@ -222,6 +259,15 @@ class Settings(BaseSettings):
                 "from [A-Za-z0-9_+=,.@-]"
             )
         return value
+
+    @model_validator(mode="after")
+    def _check_dry_run_action(self) -> Settings:
+        """DRY_RUN=true must never turn into a real rollback."""
+        if self.dry_run and self.action == "rollback":
+            raise ValueError(
+                "DRY_RUN is not supported with ACTION=rollback; use ACTION=diff to preview"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_chart_verify(self) -> Settings:

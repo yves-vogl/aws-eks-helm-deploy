@@ -20,6 +20,7 @@ from types import FrameType
 from typing import Final
 
 import structlog
+from pydantic import ValidationError
 
 from aws_eks_helm_deploy.actions.diff import DiffAction
 from aws_eks_helm_deploy.actions.rollback import RollbackAction
@@ -85,12 +86,30 @@ def main(argv: list[str] | None = None) -> int:
         signal.signal(signal.SIGTERM, previous)
 
 
+def _describe_settings_error(exc: Exception) -> str:
+    """Describe a settings error without echoing the raw environment.
+
+    pydantic adds the input values to its message, and those can hold secrets (SET
+    items, tokens), so validation errors are reduced to field and message.
+    """
+    if isinstance(exc, ValidationError):
+        return "; ".join(
+            f"{'.'.join(str(part) for part in error['loc']) or 'settings'}: {error['msg']}"
+            for error in exc.errors(include_url=False, include_context=False, include_input=False)
+        )
+    # pydantic-settings wraps source parse errors in a generic message; the cause
+    # holds the actionable text (for example "unbalanced braces").
+    if exc.__cause__ is not None:
+        return f"{exc}: {exc.__cause__}"
+    return str(exc)
+
+
 def _run(argv: list[str] | None) -> int:
     """Body of ``main``, run with the SIGTERM handler installed."""
     try:
         settings = Settings()
     except Exception as exc:  # noqa: BLE001
-        sys.stderr.write(f"Configuration error: {exc}\n")
+        sys.stderr.write(f"Configuration error: {_describe_settings_error(exc)}\n")
         return 1
     configure_logging(settings)
 
