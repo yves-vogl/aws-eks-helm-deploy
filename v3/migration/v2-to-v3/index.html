@@ -13,6 +13,10 @@
         <link rel="canonical" href="https://yves-vogl.github.io/aws-eks-helm-deploy/v3/migration/v2-to-v3/">
       
       
+        <link rel="prev" href="../v1-to-v2/">
+      
+      
+        <link rel="next" href="../../guides/oidc-setup/">
       
       
         
@@ -23,7 +27,7 @@
     
     
       
-        <title>v2 to v3 migration guide - aws-eks-helm-deploy</title>
+        <title>Migration v2 → v3 - aws-eks-helm-deploy</title>
       
     
     
@@ -110,7 +114,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              v2 to v3 migration guide
+              Migration v2 → v3
             
           </span>
         </div>
@@ -263,6 +267,27 @@
     
   
   Migration v1 → v2
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Migration v2 → v3
 
       </a>
     </li>
@@ -527,6 +552,185 @@
       
   
   
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration v2 → v3
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration v2 → v3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What changed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#helm-3-to-helm-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Helm 3 to Helm 4
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Helm 3 to Helm 4">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wait-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wait strategy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#-atomic-is-now-rollback-on-failure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        --atomic is now --rollback-on-failure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cosign-2-to-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        cosign 2 to 3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tag-policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tag policy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#behaviour-changes-in-releases-after-v300" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Behaviour changes in releases after v3.0.0
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checklist
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
   
   
     
@@ -545,10 +749,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
         
           
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
@@ -566,8 +770,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -634,10 +838,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
@@ -655,8 +859,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -723,10 +927,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
             
   
   
@@ -744,8 +948,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1088,6 +1292,27 @@ pipeline sees:</p>
   failures exit with code 4.</li>
 <li><strong>Logs.</strong> Tracebacks are logged without local variables, and unexpected errors are logged
   before exit code 99.</li>
+</ul>
+<p>Since v3.0.2:</p>
+<ul>
+<li><strong>Timeouts.</strong> Before, the pipe killed helm as soon as <code>TIMEOUT</code> had passed, which could leave a
+  release in a pending state. Now the pipe leaves the timeout to helm and stops helm with
+  SIGTERM only after <code>2 * TIMEOUT + 60</code> seconds, so a run can take longer than <code>TIMEOUT</code>. Both
+  cases exit with code 6.</li>
+<li><strong>Cancelled steps.</strong> On SIGTERM the pipe now stops helm, waits up to 30 seconds for it and exits
+  with code 143.</li>
+<li><strong><code>ACTION=rollback</code>.</strong> It now passes <code>--timeout</code>, and <code>--wait</code> when <code>WAIT=true</code>. Together with
+  <code>DRY_RUN=true</code> it is a configuration error (exit code 1). Before, that combination ran a real
+  rollback.</li>
+<li><strong><code>SET</code> and <code>VALUES</code>.</strong> An escaped comma (<code>\,</code>) and a list in braces (<code>{a,b}</code>) are no longer
+  split. Unbalanced braces are a configuration error.</li>
+<li><strong>Kube settings in the environment.</strong> <code>KUBECONFIG</code> and all <code>HELM_KUBE*</code> variables are no longer
+  passed to helm. The pipe always uses the kubeconfig it generates for <code>CLUSTER_NAME</code>.</li>
+<li><strong><code>repo://</code> charts.</strong> <code>REPO_URL</code> must be an <code>https</code> or <code>http</code> URL. The repository alias and the
+  chart name may contain letters, digits, <code>.</code>, <code>_</code> and <code>-</code>, and must start with a letter or digit.</li>
+<li><strong>AWS connection errors.</strong> An unreachable endpoint or a timeout while authenticating exits with
+  code 2, not 99.</li>
+<li><strong>Pull-request comments.</strong> Diffs longer than 30,000 characters are truncated in the comment.</li>
 </ul>
 <h2 id="checklist">Checklist<a class="headerlink" href="#checklist" title="Permanent link">&para;</a></h2>
 <ol>
