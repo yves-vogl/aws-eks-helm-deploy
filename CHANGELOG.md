@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.0.2](https://github.com/yves-vogl/aws-eks-helm-deploy/compare/v3.0.1...v3.0.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ci:** stop the Dependabot auto-merge job from waiting on itself ([#150](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/150)) ([b0e7a75](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/b0e7a75982e94de2b385490f1f484e66084e9b7c))
+* generate the EKS token after the chart pull and validate repo chart input ([#158](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/158)) ([906cf64](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/906cf646c54ded9edae5b280d75c92e3339c9859))
+* **helm:** let helm stop cleanly on timeouts and SIGTERM ([#153](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/153)) ([ac5c720](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/ac5c72094142984635b21ecb98a6e0ef5093381c))
+* **image:** patch golang.org/x/net in helm, cosign and helm-diff (CVE-2026-97044) ([#166](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/166)) ([dfafbb6](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/dfafbb68daf9bb48242643b48edfd73f2219c974))
+* **release:** attach SBOMs to a draft release before publishing it ([#148](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/148)) ([e4e57ce](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/e4e57cea3fd89381867c93fd762f8ba85dab649a))
+* **release:** drop unused OIDC and attestation permissions from the build job ([#160](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/160)) ([4fac325](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/4fac325215b9f56643fe768b442ef72875503ffd))
+* **security:** drop kube overrides from helm's environment and mask Secrets in diff output ([#154](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/154)) ([ad4c0ae](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/ad4c0ae25c3b3482975c32514050189115828f89))
+* **settings:** reject DRY_RUN with rollback and split SET like helm ([#159](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/159)) ([28b63cc](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/28b63cc10d798e689ce512edd062b2e9e8a918a7))
+
+
+### Documentation
+
+* list the 3.0.2 behaviour changes and link the v2 to v3 guide in the nav ([#165](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/165)) ([d77143e](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/d77143ed5ec08f8e62bda28c8ffd6dc23ef0eb23))
+* **releasing:** explain how to run CI on the release PR ([#147](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/147)) ([b500953](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/b500953e5a59149a01da70203558ea301d869926))
+* warn that SET values are passed as strings ([#151](https://github.com/yves-vogl/aws-eks-helm-deploy/issues/151)) ([2b92758](https://github.com/yves-vogl/aws-eks-helm-deploy/commit/2b9275832a0867b190b09c1fa968c4caea6421b6))
+
 ## [3.0.1](https://github.com/yves-vogl/aws-eks-helm-deploy/compare/v3.0.0...v3.0.1) (2026-12-11)
 
 
