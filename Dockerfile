@@ -63,9 +63,10 @@ WORKDIR /src/helm
 # helm 4.2.4 is the last 4.2 release; its go.mod pins vulnerable versions of:
 #   oras.land/oras-go/v2 v2.6.1  — CVE-2026-50163 (crafted tarball hardlinks), fixed 2.6.2
 #   golang.org/x/crypto  v0.54.0 — CVE-2026-56854 (x/crypto/ssh auth bypass), fixed 0.55.0;
-#                        0.58.0 is the minimum x/net 0.62.0 accepts
-#   golang.org/x/net     v0.56.0 — CVE-2026-78661 / CVE-2026-78669 (html, http2 DoS), fixed 0.62.0
-RUN go get oras.land/oras-go/v2@v2.6.2 golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 \
+#                        0.60.0 is the minimum x/net 0.64.0 accepts
+#   golang.org/x/net     v0.56.0 — CVE-2026-78661 / CVE-2026-78669 (html, http2 DoS), fixed 0.62.0;
+#                        CVE-2026-97044 (unbounded DNS labels in hostname conversion), fixed 0.64.0
+RUN go get oras.land/oras-go/v2@v2.6.2 golang.org/x/crypto@v0.60.0 golang.org/x/net@v0.64.0 \
     && go mod tidy
 RUN GOARCH=${TARGETARCH} go build -trimpath \
       -ldflags "-w -s \
@@ -79,9 +80,10 @@ WORKDIR /src
 ARG COSIGN_VERSION
 RUN git clone --depth 1 --branch "v${COSIGN_VERSION}" https://github.com/sigstore/cosign.git cosign
 WORKDIR /src/cosign
-# cosign 3.1.6 (latest release) pins a vulnerable version of:
+# cosign 3.1.6 pins vulnerable versions of:
 #   github.com/klauspost/compress v1.20.1 — CVE-2026-116591, fixed 1.20.2
-RUN go get github.com/klauspost/compress@v1.20.2 && go mod tidy
+#   golang.org/x/net              v0.62.0 — CVE-2026-97044, fixed 0.64.0
+RUN go get github.com/klauspost/compress@v1.20.2 golang.org/x/net@v0.64.0 && go mod tidy
 # Matches the upstream `cosign:` Makefile target (CGO_ENABLED=0, no
 # pivkey/pkcs11 build tags — same feature set as the release binary we
 # previously downloaded).
@@ -97,7 +99,9 @@ WORKDIR /src
 ARG HELM_DIFF_VERSION
 RUN git clone --depth 1 --branch "v${HELM_DIFF_VERSION}" https://github.com/databus23/helm-diff.git helm-diff
 WORKDIR /src/helm-diff
-# helm-diff 3.15.16 already requires fixed versions of every module the image scan flags.
+# helm-diff 3.15.16 pins a vulnerable version of:
+#   golang.org/x/net v0.62.0 — CVE-2026-97044, fixed 0.64.0
+RUN go get golang.org/x/net@v0.64.0 && go mod tidy
 # Plugin layout mirrors the upstream `make dist` target: plugin.yaml +
 # bin/diff under a single `diff/` directory (README/LICENSE omitted — not
 # read by Helm's plugin loader).
