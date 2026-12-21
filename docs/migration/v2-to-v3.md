@@ -115,6 +115,27 @@ pipeline sees:
 - **Logs.** Tracebacks are logged without local variables, and unexpected errors are logged
   before exit code 99.
 
+Since v3.0.2:
+
+- **Timeouts.** Before, the pipe killed helm as soon as `TIMEOUT` had passed, which could leave a
+  release in a pending state. Now the pipe leaves the timeout to helm and stops helm with
+  SIGTERM only after `2 * TIMEOUT + 60` seconds, so a run can take longer than `TIMEOUT`. Both
+  cases exit with code 6.
+- **Cancelled steps.** On SIGTERM the pipe now stops helm, waits up to 30 seconds for it and exits
+  with code 143.
+- **`ACTION=rollback`.** It now passes `--timeout`, and `--wait` when `WAIT=true`. Together with
+  `DRY_RUN=true` it is a configuration error (exit code 1). Before, that combination ran a real
+  rollback.
+- **`SET` and `VALUES`.** An escaped comma (`\,`) and a list in braces (`{a,b}`) are no longer
+  split. Unbalanced braces are a configuration error.
+- **Kube settings in the environment.** `KUBECONFIG` and all `HELM_KUBE*` variables are no longer
+  passed to helm. The pipe always uses the kubeconfig it generates for `CLUSTER_NAME`.
+- **`repo://` charts.** `REPO_URL` must be an `https` or `http` URL. The repository alias and the
+  chart name may contain letters, digits, `.`, `_` and `-`, and must start with a letter or digit.
+- **AWS connection errors.** An unreachable endpoint or a timeout while authenticating exits with
+  code 2, not 99.
+- **Pull-request comments.** Diffs longer than 30,000 characters are truncated in the comment.
+
 ## Checklist
 
 1. Change `image:` or `pipe:` from `:2` to `:3`, or to a pinned `3.x.y` tag.
